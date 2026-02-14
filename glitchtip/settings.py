@@ -1401,14 +1401,21 @@ SERVESTATIC_USE_ZSTD = False
 EMAIL_BACKEND = env.str(
     "EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend"
 )
-EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", None)
-EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", None)
-EMAIL_HOST = env.str("EMAIL_HOST", "localhost")
-EMAIL_PORT = env.int("EMAIL_PORT", 25)
-EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", False)
-EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", False)
+if os.getenv("EMAIL_HOST_USER"):
+    EMAIL_HOST_USER = env.str("EMAIL_HOST_USER")
+if os.getenv("EMAIL_HOST_PASSWORD"):
+    EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD")
+if os.getenv("EMAIL_HOST"):
+    EMAIL_HOST = env.str("EMAIL_HOST")
+if os.getenv("EMAIL_PORT"):
+    EMAIL_PORT = env.str("EMAIL_PORT")
+if os.getenv("EMAIL_USE_TLS"):
+    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS")
+if os.getenv("EMAIL_USE_SSL"):
+    EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL")
 EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", 10)
-EMAIL_FILE_PATH = env.str("EMAIL_FILE_PATH", None)
+if os.getenv("EMAIL_FILE_PATH"):
+    EMAIL_FILE_PATH = env.str("EMAIL_FILE_PATH")
 
 if os.getenv("EMAIL_URL"):
     # Careful, this will override most EMAIL_*** settings. Set them all individually,
