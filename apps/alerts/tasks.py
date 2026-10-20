@@ -85,9 +85,9 @@ async def process_event_alerts():
         candidates = Issue.objects.filter(
             project_id=alert.project_id,
             index__organization_id=organization_id,
-            # Every status, so the (organization, status, last_seen) index
-            # can seek on last_seen
-            index__status__in=EventStatus.values,
+            # Listing statuses lets the (organization, status, last_seen) index
+            # seek on last_seen. Ignored issues never alert.
+            index__status__in=[EventStatus.UNRESOLVED, EventStatus.RESOLVED],
             index__last_seen__gte=seen_after,
         ).exclude(notification__project_alert=alert)
         if issue_ids:
