@@ -223,7 +223,7 @@ def _cache_source(dif: DebugInformationFile, kind: CacheKind) -> CacheSource:
 
 
 def _rank(resolved: ResolvedStacktrace):
-    """Which candidate's result an exception keeps: most frames resolved,
+    """Which candidate's result is an exception's base: most frames resolved,
     then most with a source file."""
     return (
         resolved.score,
@@ -287,7 +287,7 @@ async def resolve_event_stacktraces(
     caches = await asyncio.gather(
         *(get_cache(_cache_source(dif, kind), context) for dif in candidates)
     )
-    best: dict[int, tuple] = {}
+    resolved_by_index: dict[int, list[tuple]] = {}
     for dif, cache in zip(candidates, caches):
         if cache is None:
             continue
@@ -307,20 +307,47 @@ async def resolve_event_stacktraces(
             )
             if remapped_stacktrace is None or remapped_stacktrace.score <= 0:
                 continue
-            if index not in best or _rank(remapped_stacktrace) > _rank(best[index][0]):
-                best[index] = (remapped_stacktrace, debug_id)
+            resolved_by_index.setdefault(index, []).append(
+                (remapped_stacktrace, debug_id)
+            )
 
-    # Source context for the winners only: one source bundle lookup and one
-    # read per debug id, whatever the number of frames and exceptions.
+    merged: dict[int, list] = {}
+    contributors: list[tuple] = []
+    for index, results in resolved_by_index.items():
+        ranked = sorted(results, key=lambda result: _rank(result[0]), reverse=True)
+        frames = list(ranked[0][0].frames)
+        contributors.append(ranked[0])
+        # A stack trace crosses several native images (an app and its
+        # frameworks), each with its own debug file, and each debug file
+        # resolves only its own image's frames. ProGuard results are not
+        # merged: one mapping can expand a frame into several.
+        if kind == CacheKind.SYMCACHE:
+            for remapped_stacktrace, debug_id in ranked[1:]:
+                filled = False
+                for i, frame in enumerate(remapped_stacktrace.frames):
+                    if (
+                        frame
+                        and frame.get("resolved")
+                        and not (frames[i] and frames[i].get("resolved"))
+                    ):
+                        frames[i] = frame
+                        filled = True
+                if filled:
+                    contributors.append((remapped_stacktrace, debug_id))
+        merged[index] = frames
+
+    # Source context for the contributing results only: one source bundle
+    # lookup and one read per debug id, whatever the number of frames and
+    # exceptions. It fills the frame dicts that merged shares.
     by_debug_id: dict = {}
-    for remapped_stacktrace, debug_id in best.values():
+    for remapped_stacktrace, debug_id in contributors:
         by_debug_id.setdefault(debug_id, []).append(remapped_stacktrace)
     for debug_id, results in by_debug_id.items():
         await StacktraceProcessor.add_native_source_context(
             results, project_id, debug_id
         )
-    for index, (remapped_stacktrace, _) in best.items():
-        update_frames(event, remapped_stacktrace.frames, index)
+    for index, frames in merged.items():
+        update_frames(event, frames, index)
 
     # JVM source context (runs after proguard deobfuscation if applicable).
     # Re-serialize from the Pydantic event to pick up any frame changes from
