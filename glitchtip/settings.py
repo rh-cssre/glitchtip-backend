@@ -554,6 +554,12 @@ if SENTRY_DSN:
         _static_path_prefix = None
 
     def traces_sampler(sampling_context):
+        # Only requests start a trace. Without this, every database query or
+        # outgoing call made outside a request (tasks, startup) would be
+        # recorded as its own transaction.
+        transaction_context = sampling_context.get("transaction_context") or {}
+        if transaction_context.get("op") != "http.server":
+            return 0.0
         if _static_path_prefix:
             scope = sampling_context.get("asgi_scope", {})
             # The scope's path already carries root_path, so the prefix has to
@@ -593,6 +599,9 @@ if SENTRY_DSN:
         "database_query_data": False,
         "stack_frame_variables": {"mode": "denylist"},
     }
+
+    # Otherwise the SDK prints setup advice aimed at coding agents.
+    os.environ.setdefault("SENTRY_AGENT_HINTS", "0")
 
     sentry_sdk.init(
         dsn=SENTRY_DSN,
