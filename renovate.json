@@ -10,6 +10,13 @@
       "matchUpdateTypes": ["patch", "pin", "digest"],
       "prPriority": 10,
       "automerge": true
+    },
+    {
+      "description": "test-min runs the oldest PostgreSQL that Django supports; raising it is a major-release decision.",
+      "matchManagers": ["gitlabci"],
+      "matchDepNames": ["postgres"],
+      "matchCurrentValue": "15",
+      "enabled": false
     }
   ]
 }
