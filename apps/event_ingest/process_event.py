@@ -1,4 +1,5 @@
 import logging
+import math
 import os
 from collections import defaultdict
 from dataclasses import dataclass
@@ -86,6 +87,7 @@ MAX_FRAMES_PER_STACKTRACE = 3
 MAX_STACKTRACES_TO_PROCESS = 2
 MAX_VECTOR_STRING_SEGMENT_LEN = 2048  # 2KB
 MAX_SPANS_PER_TRANSACTION = 1000
+MAX_SPAN_NAME_LENGTH = 1024
 
 STATS_TABLE_CONFIG = {
     "projects_issueeventprojecthourlystatistic": {"id_column": "project_id"},
@@ -1688,9 +1690,9 @@ def _span_row(
         project_id,
         duration_ms,
         timestamp,
-        remove_bad_chars(transaction_name),
-        span_id[:32],
-        transaction_id[:32],
+        remove_bad_chars(transaction_name)[:1024],
+        remove_bad_chars(span_id)[:32],
+        remove_bad_chars(transaction_id)[:32],
         remove_bad_chars(op[:255]),
         remove_bad_chars(parameterize_description(op, description)),
     )
@@ -1739,6 +1741,7 @@ async def process_transaction_events(
             continue
         # Capped to prevent abuse from oversized transactions
         event_id_hex = event.event_id.hex if event.event_id else ""
+        transaction_name = remove_bad_chars(event.transaction)[:1024]
         for span in event.spans[:MAX_SPANS_PER_TRANSACTION]:
             span_duration_ms = 0.0
             if span.timestamp and span.start_timestamp:
@@ -1750,7 +1753,7 @@ async def process_transaction_events(
                     ingest_event.project_id,
                     span_duration_ms,
                     span.start_timestamp or event.start_timestamp,
-                    remove_bad_chars(event.transaction)[:1024],
+                    transaction_name,
                     span.span_id,
                     event_id_hex,
                     span.op,
@@ -1795,7 +1798,9 @@ async def process_span_events(
     span_rows: list[SpanRow] = []
 
     for msg in messages:
-        segment_names = {s.span_id: s.name for s in msg.spans if s.is_segment}
+        segment_names = {
+            s.span_id: s.name[:MAX_SPAN_NAME_LENGTH] for s in msg.spans if s.is_segment
+        }
         for span in msg.spans:
             start = _span_time(span.start_timestamp)
             if start is None or not oldest <= start <= newest:
@@ -1803,8 +1808,11 @@ async def process_span_events(
             end = span.end_timestamp
             duration_ms = 0.0
             if end is not None:
-                duration_ms = max(0.0, (end - span.start_timestamp) * 1000)
+                duration_ms = (end - span.start_timestamp) * 1000
+                if not 0.0 <= duration_ms < math.inf:
+                    duration_ms = 0.0
             op = span.attribute("sentry.op")
+            name = span.name[:MAX_SPAN_NAME_LENGTH]
 
             if span.is_segment:
                 records.append(
@@ -1814,7 +1822,7 @@ async def process_span_events(
                         received=msg.received,
                         release=span.attribute("sentry.release") or None,
                         environment=span.attribute("sentry.environment") or None,
-                        name=span.name,
+                        name=name,
                         op=op,
                         method=span.attribute("http.request.method"),
                         status=span.status,
@@ -1835,11 +1843,11 @@ async def process_span_events(
                     (
                         segment_names.get(segment_id)
                         or span.attribute("sentry.segment.name")
-                    )[:1024],
+                    )[:MAX_SPAN_NAME_LENGTH],
                     span.span_id,
-                    segment_id,
+                    segment_id or span.parent_span_id or "",
                     op,
-                    span.name,
+                    name,
                 )
             )
 
@@ -1859,7 +1867,8 @@ async def _store_transactions(
 ):
     now = timezone.now()
 
-    if projects_to_update and records:
+    projects_to_update &= {record.project_id for record in records}
+    if projects_to_update:
         await execute(
             "UPDATE projects_project SET first_event = %s "
             "WHERE id = ANY(%s) AND first_event IS NULL",
@@ -1867,12 +1876,20 @@ async def _store_transactions(
         )
 
     release_set = {
-        (record.release, record.project_id, record.organization_id)
+        (
+            remove_bad_chars(record.release)[:255],
+            record.project_id,
+            record.organization_id,
+        )
         for record in records
         if record.release
     }
     environment_set = {
-        (record.environment[:255], record.project_id, record.organization_id)
+        (
+            remove_bad_chars(record.environment)[:255],
+            record.project_id,
+            record.organization_id,
+        )
         for record in records
         if record.environment
     }
@@ -1897,8 +1914,8 @@ async def _store_transactions(
         key: GroupKey = (
             record.project_id,
             remove_bad_chars(record.name)[:1024],
-            remove_bad_chars(record.op),
-            remove_bad_chars(record.method),
+            remove_bad_chars(record.op)[:255],
+            remove_bad_chars(record.method)[:255],
         )
         unique_keys.setdefault(key, record.organization_id)
         keyed.append((record, key))

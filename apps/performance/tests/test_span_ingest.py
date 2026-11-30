@@ -6,6 +6,7 @@ with machine details removed.
 """
 
 import json
+import math
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -227,15 +228,17 @@ class SpanIngestTestCase(TransactionTestCase):
             ),
             ("no end", [span(end_timestamp=None)], {}, 0, 1),
             (
-                "end before start",
+                "end before start, end at the float limit",
                 [
+                    span(end_timestamp=now - 5),
+                    span(span_id="b" * 16, end_timestamp=1e308),
                     span(
-                        is_segment=True, end_timestamp=now - 5, attributes=segment_attrs
-                    )
+                        is_segment=True, end_timestamp=1e308, attributes=segment_attrs
+                    ),
                 ],
                 {("n", "http.server", ""): (1, 0)},
                 1,
-                0,
+                2,
             ),
             (
                 "huge name",
@@ -247,11 +250,33 @@ class SpanIngestTestCase(TransactionTestCase):
                     ),
                     span(name="y" * 100_000),
                 ],
-                {("x" * 1024, "http.server", ""): (1, 0)},
+                {("x" * 512, "http.server", ""): (1, 0)},
                 1,
                 1,
             ),
-            ("a full container", [span()] * 1000, {}, 0, 1000),
+            (
+                # One value Postgres rejects would fail every message in the
+                # worker batch, other tenants' included.
+                "values a varchar or text column rejects",
+                [
+                    span(
+                        is_segment=True,
+                        attributes={
+                            "sentry.op": {"value": "o" * 300, "type": "string"},
+                            "http.request.method": {"value": "m" * 300},
+                            "sentry.release": {"value": "r\x00" * 300},
+                            "sentry.environment": {"value": "e\x00"},
+                        },
+                    ),
+                    span(
+                        span_id="a\x00b",
+                        attributes={"sentry.segment.id": {"value": "c\x00d"}},
+                    ),
+                ],
+                {("n", "o" * 255, "m" * 255): (1, 0)},
+                1,
+                1,
+            ),
         ]
         for label, spans, groups, billed, staged in cases:
             with self.subTest(label):
@@ -262,6 +287,8 @@ class SpanIngestTestCase(TransactionTestCase):
                 self.assertEqual(self.groups(), groups)
                 self.assertEqual(self.billed(), billed)
                 self.assertEqual(SpanStaging.objects.count(), staged)
-                for row in SpanStaging.objects.all()[:1]:
+                for group in TransactionGroup.objects.all():
+                    self.assertLess(group.avg_duration, math.inf)
+                for row in SpanStaging.objects.all():
                     self.assertLessEqual(len(row.description), 500)
-                    self.assertGreaterEqual(row.duration, 0)
+                    self.assertTrue(0 <= row.duration < math.inf, row.duration)

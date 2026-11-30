@@ -1,5 +1,4 @@
 import logging
-import math
 import typing
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -684,16 +683,9 @@ class SpanV2Schema(LaxIngestSchema):
     name: str = ""
     status: str = "ok"
     is_segment: bool = False
-    start_timestamp: float
-    end_timestamp: float | None = None
+    start_timestamp: float = Field(allow_inf_nan=False)
+    end_timestamp: float | None = Field(default=None, allow_inf_nan=False)
     attributes: dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("start_timestamp", "end_timestamp")
-    @classmethod
-    def finite(cls, v: float | None) -> float | None:
-        if v is not None and not math.isfinite(v):
-            raise ValueError("timestamp must be finite")
-        return v
 
     @field_validator("attributes", mode="before")
     @classmethod
