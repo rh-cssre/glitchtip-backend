@@ -9,6 +9,8 @@ variables:
   UV_PROJECT_ENVIRONMENT: "/usr/local"
   UV_CACHE_DIR: ".uv-cache"
   DEBUG: "true"
+  # Renovate bumps this; build-garage then builds the matching image.
+  GARAGE_VERSION: v2.6.0
 
 include:
   - template: SAST.gitlab-ci.yml
@@ -91,7 +93,36 @@ test-postgres-only:
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
 
-# Latest stack: Python 3.15, PostgreSQL 18, Valkey, S3 cold storage (Garage)
+# Builds the Garage image test-latest uses when garage/ or this file changes,
+# so a version bump is tested against the new release. Runs in .pre, before
+# every test job. An existing tag is never overwritten: after editing
+# garage.toml without a version bump, delete the tag in the registry first.
+build-garage:
+  stage: .pre
+  image: docker:29
+  services:
+    - docker:29-dind
+  variables:
+    GARAGE_IMAGE: registry.gitlab.com/glitchtip/glitchtip-backend/garage:$GARAGE_VERSION
+  script:
+    - |
+      if docker manifest inspect "$GARAGE_IMAGE" > /dev/null 2>&1; then
+        echo "$GARAGE_IMAGE already exists, not rebuilding"
+        exit 0
+      fi
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker buildx create --use
+    - docker buildx build --platform linux/amd64,linux/arm64 --build-arg GARAGE_VERSION --push -t "$GARAGE_IMAGE" garage/
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - changes:
+        paths:
+          - garage/**/*
+          - .gitlab-ci.yml
+        compare_to: refs/heads/master
+
+# Latest stack: Python 3.15, PostgreSQL 19, Valkey, S3 cold storage (Garage)
 test-latest:
   image: ghcr.io/astral-sh/uv:$UV_VERSION-python3.15-$BASE_LAYER
   variables:
@@ -118,7 +149,8 @@ test-latest:
     # services cannot mount files and the upstream image has no shell).
     # --single-node --default-bucket provisions the cluster layout, access
     # key and bucket at startup, so there is nothing to bootstrap here.
-    - name: registry.gitlab.com/glitchtip/glitchtip-backend/garage:v2.6.0
+    # The upstream path, not $CI_REGISTRY_IMAGE, so fork pipelines pull it too.
+    - name: registry.gitlab.com/glitchtip/glitchtip-backend/garage:$GARAGE_VERSION
       alias: garage
       command: ["/garage", "server", "--single-node", "--default-bucket"]
       variables:

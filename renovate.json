@@ -5,6 +5,16 @@
   "lockFileMaintenance": {
     "enabled": true
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Garage version for the CI image built by build-garage",
+      "managerFilePatterns": ["/^\\.gitlab-ci\\.yml$/"],
+      "matchStrings": ["GARAGE_VERSION: (?<currentValue>v\\S+)"],
+      "depNameTemplate": "dxflrs/garage",
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "matchUpdateTypes": ["patch", "pin", "digest"],
@@ -17,6 +27,11 @@
       "matchDepNames": ["postgres"],
       "matchCurrentValue": "15",
       "enabled": false
+    },
+    {
+      "description": "Bump Garage in CI and compose.s3.yml in one MR",
+      "matchPackageNames": ["dxflrs/garage"],
+      "groupName": "garage"
     }
   ]
 }
