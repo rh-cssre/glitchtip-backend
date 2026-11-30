@@ -1,7 +1,8 @@
 import logging
 import os
 from collections import defaultdict
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from operator import itemgetter
 from typing import Any, Literal
 from urllib.parse import ParseResult, urlparse
@@ -61,6 +62,7 @@ from .schema import (
     IssueEventSchema,
     IssueTaskMessage,
     SourceMapImage,
+    SpanIngestTaskMessage,
     TaskIssueEvent,
     ValueEventException,
 )
@@ -1365,6 +1367,7 @@ async def update_org_statistics(
 def _is_error_status(trace_status: str | None) -> bool:
     """Check if a trace status indicates an error."""
     return trace_status in (
+        "error",  # span v2 has only "ok" and "error"
         "internal_error",
         "unavailable",
         "deadline_exceeded",
@@ -1640,44 +1643,65 @@ async def _fetch_transaction_groups(
     }
 
 
+@dataclass(slots=True)
+class _TransactionRecord:
+    """One transaction, from a ``transaction`` item or a span-v2 segment."""
+
+    project_id: int
+    organization_id: int
+    received: datetime
+    release: str | None
+    environment: str | None
+    name: str
+    op: str
+    method: str
+    status: str | None
+    duration_ms: float
+
+
+SpanRow = tuple  # performance_spanstaging INSERT column order, see _store_transactions
+
+
+def _span_row(
+    organization_id: int,
+    project_id: int,
+    duration_ms: float,
+    timestamp: datetime | None,
+    transaction_name: str,
+    span_id: str,
+    transaction_id: str,
+    op: str,
+    description: str,
+) -> SpanRow:
+    # SpanStaging.id is a server-time UUIDv7. It is the table's
+    # RANGE-partition key and promotion's insertion-order cursor
+    # (id < cutoff), so it must track ingestion time, not the
+    # client clock: staging keeps only a short partition horizon,
+    # and a skewed/backdated client timestamp would route the row
+    # to a nonexistent partition (IntegrityError, failing the
+    # whole batch). The real event time is preserved in the
+    # timestamp column, which is what promotion buckets and
+    # garbage-filters on.
+    return (
+        UUID7Helper.from_datetime(),
+        organization_id,
+        project_id,
+        duration_ms,
+        timestamp,
+        remove_bad_chars(transaction_name),
+        span_id[:32],
+        transaction_id[:32],
+        remove_bad_chars(op[:255]),
+        remove_bad_chars(parameterize_description(op, description)),
+    )
+
+
 async def process_transaction_events(
     ingest_events: list[InterchangeTransactionEvent], read_only_db: str = "default"
 ):
-    now = timezone.now()
-
-    projects_to_update = {
-        msg.project_id for msg in ingest_events if msg.update_first_event
-    }
-    if projects_to_update:
-        await execute(
-            "UPDATE projects_project SET first_event = %s "
-            "WHERE id = ANY(%s) AND first_event IS NULL",
-            [now, list(projects_to_update)],
-        )
-
-    release_set = {
-        (event.payload.release, event.project_id, event.organization_id)
-        for event in ingest_events
-        if event.payload.release
-    }
-    environment_set = {
-        (event.payload.environment[:255], event.project_id, event.organization_id)
-        for event in ingest_events
-        if event.payload.environment
-    }
-    project_set = {project_id for _, project_id, _ in release_set}.union(
-        {project_id for _, project_id, _ in environment_set}
-    )
-    await _get_or_create_related_models(
-        release_set, environment_set, project_set, read_only_db
-    )
-
-    # 1. Parse event data and collect unique group keys
-    GroupKey = tuple[int, str, str, str]  # (project_id, transaction, op, method)
-    event_data: list[
-        tuple[InterchangeTransactionEvent, str, str, str | None, GroupKey]
-    ] = []
-    unique_keys: dict[GroupKey, int] = {}  # key -> organization_id
+    collect_spans = is_duckdb_available()
+    records: list[_TransactionRecord] = []
+    span_rows: list[SpanRow] = []
 
     for ingest_event in ingest_events:
         event = ingest_event.payload
@@ -1690,21 +1714,194 @@ async def process_transaction_events(
             if isinstance(trace, dict):
                 op = str(trace.get("op", ""))
                 trace_status = trace.get("status")
-        method = ""
-        if request and request.method:
-            method = request.method
 
+        duration_ms = 0.0
+        if event.timestamp and event.start_timestamp:
+            delta = event.timestamp - event.start_timestamp
+            duration_ms = max(0.0, delta.total_seconds() * 1000)
+
+        records.append(
+            _TransactionRecord(
+                project_id=ingest_event.project_id,
+                organization_id=ingest_event.organization_id,
+                received=ingest_event.received,
+                release=event.release,
+                environment=event.environment,
+                name=event.transaction,
+                op=op,
+                method=request.method if request and request.method else "",
+                status=trace_status,
+                duration_ms=duration_ms,
+            )
+        )
+
+        if not collect_spans or not event.spans:
+            continue
+        # Capped to prevent abuse from oversized transactions
+        event_id_hex = event.event_id.hex if event.event_id else ""
+        for span in event.spans[:MAX_SPANS_PER_TRANSACTION]:
+            span_duration_ms = 0.0
+            if span.timestamp and span.start_timestamp:
+                span_delta = span.timestamp - span.start_timestamp
+                span_duration_ms = max(0.0, span_delta.total_seconds() * 1000)
+            span_rows.append(
+                _span_row(
+                    ingest_event.organization_id,
+                    ingest_event.project_id,
+                    span_duration_ms,
+                    span.start_timestamp or event.start_timestamp,
+                    remove_bad_chars(event.transaction)[:1024],
+                    span.span_id,
+                    event_id_hex,
+                    span.op,
+                    span.description,
+                )
+            )
+
+    await _store_transactions(
+        records,
+        {m.project_id for m in ingest_events if m.update_first_event},
+        span_rows,
+        read_only_db,
+    )
+
+
+def _span_time(epoch: float) -> datetime | None:
+    try:
+        return datetime.fromtimestamp(epoch, UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+async def process_span_events(
+    messages: list[SpanIngestTaskMessage], read_only_db: str = "default"
+):
+    """Store span-v2 items the way transactions are stored.
+
+    A segment span becomes one transaction (group stats and the billable
+    hourly count); every other span becomes a staging row attributed to its
+    segment. Nothing is held back waiting for other spans of the trace: each
+    span names its segment itself, so spans from separate envelopes need no
+    joining. A child that arrives without its segment takes the segment name
+    the SDK stamped on it when the child ended, which for spans that end
+    before the framework names the request is a placeholder such as "generic
+    WSGI request".
+    """
+    collect_spans = is_duckdb_available()
+    now = timezone.now()
+    oldest = now - timedelta(days=settings.GLITCHTIP_TRANSACTION_RETENTION_DAYS)
+    newest = now + settings.GLITCHTIP_TRANSACTION_FUTURE_SKEW
+    records: list[_TransactionRecord] = []
+    span_rows: list[SpanRow] = []
+
+    for msg in messages:
+        segment_names = {s.span_id: s.name for s in msg.spans if s.is_segment}
+        for span in msg.spans:
+            start = _span_time(span.start_timestamp)
+            if start is None or not oldest <= start <= newest:
+                continue
+            end = span.end_timestamp
+            duration_ms = 0.0
+            if end is not None:
+                duration_ms = max(0.0, (end - span.start_timestamp) * 1000)
+            op = span.attribute("sentry.op")
+
+            if span.is_segment:
+                records.append(
+                    _TransactionRecord(
+                        project_id=msg.project_id,
+                        organization_id=msg.organization_id,
+                        received=msg.received,
+                        release=span.attribute("sentry.release") or None,
+                        environment=span.attribute("sentry.environment") or None,
+                        name=span.name,
+                        op=op,
+                        method=span.attribute("http.request.method"),
+                        status=span.status,
+                        duration_ms=duration_ms,
+                    )
+                )
+                continue
+
+            if not collect_spans:
+                continue
+            segment_id = span.attribute("sentry.segment.id")
+            span_rows.append(
+                _span_row(
+                    msg.organization_id,
+                    msg.project_id,
+                    duration_ms,
+                    start,
+                    (
+                        segment_names.get(segment_id)
+                        or span.attribute("sentry.segment.name")
+                    )[:1024],
+                    span.span_id,
+                    segment_id,
+                    op,
+                    span.name,
+                )
+            )
+
+    await _store_transactions(
+        records,
+        {m.project_id for m in messages if m.update_first_event},
+        span_rows,
+        read_only_db,
+    )
+
+
+async def _store_transactions(
+    records: list[_TransactionRecord],
+    projects_to_update: set[int],
+    span_rows: list[SpanRow],
+    read_only_db: str,
+):
+    now = timezone.now()
+
+    if projects_to_update and records:
+        await execute(
+            "UPDATE projects_project SET first_event = %s "
+            "WHERE id = ANY(%s) AND first_event IS NULL",
+            [now, list(projects_to_update)],
+        )
+
+    release_set = {
+        (record.release, record.project_id, record.organization_id)
+        for record in records
+        if record.release
+    }
+    environment_set = {
+        (record.environment[:255], record.project_id, record.organization_id)
+        for record in records
+        if record.environment
+    }
+    project_set = {project_id for _, project_id, _ in release_set}.union(
+        {project_id for _, project_id, _ in environment_set}
+    )
+    await _get_or_create_related_models(
+        release_set, environment_set, project_set, read_only_db
+    )
+
+    # 1. Collect unique group keys
+    GroupKey = tuple[int, str, str, str]  # (project_id, transaction, op, method)
+    keyed: list[tuple[_TransactionRecord, GroupKey]] = []
+    unique_keys: dict[GroupKey, int] = {}  # key -> organization_id
+
+    for record in records:
         # Sanitize before building the key: these values become text[] bind
         # params in the group lookup SELECT (via unnest), and Postgres rejects
         # NUL (0x00) bytes in text. The transaction name is SDK-supplied and
         # user-controlled, so strip bad chars here to keep BOTH the lookup and
         # the subsequent INSERT operating on the same clean values.
-        transaction_name = remove_bad_chars(event.transaction)[:1024]
-        op = remove_bad_chars(op)
-        method = remove_bad_chars(method)
-        key: GroupKey = (ingest_event.project_id, transaction_name, op, method)
-        unique_keys.setdefault(key, ingest_event.organization_id)
-        event_data.append((ingest_event, transaction_name, op, trace_status, key))
+        key: GroupKey = (
+            record.project_id,
+            remove_bad_chars(record.name)[:1024],
+            remove_bad_chars(record.op),
+            remove_bad_chars(record.method),
+        )
+        unique_keys.setdefault(key, record.organization_id)
+        keyed.append((record, key))
 
     # 2. Batch fetch existing TransactionGroups (single query)
     existing: dict[GroupKey, _TxnGroupRef] = {}
@@ -1747,79 +1944,32 @@ async def process_transaction_events(
         )
         existing.update(refetched)
 
-    # 3. Collect durations, error counts, and spans per group
-    collect_spans = is_duckdb_available()
+    # 3. Collect durations and error counts per group
     group_durations: dict[int, list[float]] = defaultdict(list)
     group_error_counts: dict[int, int] = defaultdict(int)
     group_org_ids: dict[int, int] = {}
-    span_rows: list = []
 
     data_stats: defaultdict[datetime, defaultdict[int, dict]] = defaultdict(
         lambda: defaultdict(lambda: {"count": 0, "organization_id": None})
     )
 
-    for ingest_event, transaction_name, op, trace_status, key in event_data:
-        event = ingest_event.payload
+    for record, key in keyed:
         group = existing.get(key)
         if not group:
             continue  # Should not happen after bulk_create
 
-        # Calculate duration
-        duration_ms = 0.0
-        if event.timestamp and event.start_timestamp:
-            delta = event.timestamp - event.start_timestamp
-            duration_ms = max(0.0, delta.total_seconds() * 1000)
-
-        group_durations[group.id].append(duration_ms)
+        group_durations[group.id].append(record.duration_ms)
         group_org_ids[group.id] = group.organization_id
 
-        if _is_error_status(trace_status):
+        if _is_error_status(record.status):
             group_error_counts[group.id] += 1
 
         # Bucket by server-received time (like issue events) so a backdated
         # client clock can't push usage out of the billing window.
-        hour_received = ingest_event.received.replace(minute=0, second=0, microsecond=0)
-        project_stats = data_stats[hour_received][ingest_event.project_id]
+        hour_received = record.received.replace(minute=0, second=0, microsecond=0)
+        project_stats = data_stats[hour_received][record.project_id]
         project_stats["count"] += 1
-        project_stats["organization_id"] = ingest_event.organization_id
-
-        if not collect_spans:
-            continue
-
-        # Extract spans (capped to prevent abuse from oversized transactions)
-        event_id_hex = event.event_id.hex if event.event_id else ""
-        if event.spans:
-            for span in event.spans[:MAX_SPANS_PER_TRANSACTION]:
-                span_duration_ms = 0.0
-                if span.timestamp and span.start_timestamp:
-                    span_delta = span.timestamp - span.start_timestamp
-                    span_duration_ms = max(0.0, span_delta.total_seconds() * 1000)
-
-                description = parameterize_description(span.op, span.description)
-                span_timestamp = span.start_timestamp or event.start_timestamp
-                # SpanStaging.id is a server-time UUIDv7. It is the table's
-                # RANGE-partition key and promotion's insertion-order cursor
-                # (id < cutoff), so it must track ingestion time, not the
-                # client clock: staging keeps only a short partition horizon,
-                # and a skewed/backdated client timestamp would route the row
-                # to a nonexistent partition (IntegrityError, failing the
-                # whole batch). The real event time is preserved in the
-                # timestamp column below, which is what promotion buckets and
-                # garbage-filters on.
-                span_rows.append(
-                    (
-                        UUID7Helper.from_datetime(),
-                        ingest_event.organization_id,
-                        ingest_event.project_id,
-                        span_duration_ms,
-                        span_timestamp,
-                        remove_bad_chars(transaction_name),
-                        span.span_id[:32],
-                        event_id_hex[:32],
-                        remove_bad_chars(span.op[:255]),
-                        remove_bad_chars(description),
-                    )
-                )
+        project_stats["organization_id"] = record.organization_id
 
     # 4. Update TransactionGroup stats (append-only, no read-modify-write)
     await _update_transaction_group_stats(

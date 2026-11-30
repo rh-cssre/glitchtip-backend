@@ -26,6 +26,7 @@ from django_vtasks.signals import task_failure, task_finished
 from model_bakery import baker
 from sentry_sdk import logger as sentry_logger
 
+from apps.event_ingest.schema import SPAN_KEPT_ATTRIBUTES
 from apps.stripe.models import SupportLicense
 from glitchtip.async_db import (
     MIDDLEWARE_PATH,
@@ -1118,7 +1119,7 @@ class InternalTransportTestCase(TestCase):
         self.assertEqual(args["project_id"], self.project.id)
 
     @override_settings(GLITCHTIP_ENABLE_LOGS=True)
-    def test_sdk_client_routes_error_and_log(self):
+    def test_sdk_client_routes_error_log_and_spans(self):
         """The installed SDK's own envelopes reach the ingest tasks.
 
         The tests above build envelopes by hand; this one lets the SDK build
@@ -1129,12 +1130,14 @@ class InternalTransportTestCase(TestCase):
             dsn=self.project_key.get_dsn(),
             transport=InternalTransport,
             default_integrations=False,
+            traces_sample_rate=1.0,
         )
         client.transport._project_key = self.project_key
 
         with (
             patch("apps.event_ingest.tasks.ingest_event") as mock_event,
             patch("apps.logs.tasks.ingest_logs") as mock_logs,
+            patch("apps.event_ingest.tasks.ingest_spans") as mock_spans,
             sentry_sdk.isolation_scope() as scope,
         ):
             scope.set_client(client)
@@ -1143,8 +1146,29 @@ class InternalTransportTestCase(TestCase):
             except ValueError as e:
                 sentry_sdk.capture_exception(e)
             sentry_logger.info("sdk log line")
+            with (
+                sentry_sdk.start_span(
+                    name="self job", attributes={"sentry.op": "queue.task"}
+                ),
+                sentry_sdk.start_span(name="self step"),
+            ):
+                pass
             client.flush()
         client.close()
+
+        mock_spans.enqueue.assert_called_once()
+        spans = mock_spans.enqueue.call_args[0][0]["spans"]
+        self.assertEqual(
+            [(s["name"], s["is_segment"]) for s in spans],
+            [("self step", False), ("self job", True)],
+        )
+        self.assertEqual(spans[1]["attributes"]["sentry.op"]["value"], "queue.task")
+        # The SDK attaches dozens of attributes; only the ones ingest reads
+        # are queued.
+        self.assertLessEqual(
+            {key for span in spans for key in span["attributes"]},
+            SPAN_KEPT_ATTRIBUTES,
+        )
 
         mock_event.enqueue.assert_called_once()
         payload = mock_event.enqueue.call_args[0][0]["payload"]

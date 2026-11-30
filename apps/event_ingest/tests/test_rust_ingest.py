@@ -9,6 +9,7 @@ wire format, and worker-side re-validation of the payloads.
 
 import gzip
 import json
+import time
 import uuid
 from pathlib import Path
 from unittest import mock
@@ -36,6 +37,15 @@ from .utils import (
 MINIDUMP = (
     Path(__file__).parent / "test_data" / "minidump_linux_x86_64.dmp"
 ).read_bytes()
+SPAN_FIXTURES = Path(__file__).parent / "test_data" / "spans"
+
+
+def rebase_spans(spans: list[dict]):
+    """Move captured spans to the present, keeping their relative timing."""
+    shift = time.time() - 60 - max(s["start_timestamp"] for s in spans)
+    for span in spans:
+        span["start_timestamp"] += shift
+        span["end_timestamp"] += shift
 
 
 class RustIngestTestCase(AsgiIngestTestMixin, EventIngestTestCase):
@@ -353,6 +363,41 @@ class RustIngestTestCase(AsgiIngestTestMixin, EventIngestTestCase):
         self.assertEqual(rust_event.tags, fallback_event.tags)
         # Both landed in the same issue (identical grouping hash).
         self.assertEqual(rust_event.issue_id, fallback_event.issue_id)
+
+    async def test_span_envelope_both_paths(self):
+        """A sentry-javascript 11 span envelope lands the same way through
+        the Rust pipeline and the fallback view."""
+        from asgiref.sync import sync_to_async
+
+        lines = (SPAN_FIXTURES / "node11_express.envelope").read_bytes().splitlines()
+        envelope_header, item_header, payload = (json.loads(line) for line in lines)
+        rebase_spans(payload["items"])
+        envelope = list_to_envelope([envelope_header, item_header, payload])
+
+        status, _, _ = await self._post(envelope.encode())
+        self.assertEqual(status, 200)
+        await self._drain_rust_queue()
+
+        def post_fallback():
+            return self.client.post(
+                self.url_for_fallback_view(),
+                envelope,
+                content_type="application/json",
+                REMOTE_ADDR=CLIENT_IP,
+            )
+
+        res = await sync_to_async(post_fallback)()
+        self.assertEqual(res.status_code, 200)
+        await sync_to_async(task_backends["default"].flush_batches)()
+
+        groups = {
+            (g.transaction, g.count, g.error_count)
+            async for g in TransactionGroup.objects.all()
+        }
+        self.assertEqual(
+            groups,
+            {("GET /users/:id", 4, 0), ("GET /outbound", 2, 0), ("GET /boom", 2, 2)},
+        )
 
     def url_for_fallback_view(self):
         from django.urls import reverse

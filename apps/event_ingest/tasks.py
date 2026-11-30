@@ -11,12 +11,17 @@ from sentry_sdk import capture_exception
 from apps.event_ingest.schema import (
     InterchangeTransactionEvent,
     IssueTaskMessage,
+    SpanIngestTaskMessage,
     UserReportTaskMessage,
 )
 from apps.issue_events.models import IssueEvent, UserReport
 from glitchtip.partition_manager import UUID7Helper
 
-from .process_event import process_issue_events, process_transaction_events
+from .process_event import (
+    process_issue_events,
+    process_span_events,
+    process_transaction_events,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +63,16 @@ async def ingest_transaction(tasks: list):
     read_only_db = "read_only" if "read_only" in settings.DATABASES else "default"
     await process_transaction_events(
         _validate_batch(InterchangeTransactionEvent, tasks),
+        read_only_db=read_only_db,
+    )
+
+
+@task(queue_name="ingest")
+async def ingest_spans(tasks: list):
+    logger.info(f"Process {len(tasks)} span requests")
+    read_only_db = "read_only" if "read_only" in settings.DATABASES else "default"
+    await process_span_events(
+        _validate_batch(SpanIngestTaskMessage, tasks),
         read_only_db=read_only_db,
     )
 
