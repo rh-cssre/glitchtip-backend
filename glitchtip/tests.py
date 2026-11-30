@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
+import sentry_sdk
 from django.conf import settings
 from django.core import signals
 from django.db import connection
@@ -23,6 +24,7 @@ from django.urls import reverse
 from django_async_backend.db import async_connections, close_old_async_connections
 from django_vtasks.signals import task_failure, task_finished
 from model_bakery import baker
+from sentry_sdk import logger as sentry_logger
 
 from apps.stripe.models import SupportLicense
 from glitchtip.async_db import (
@@ -1114,6 +1116,42 @@ class InternalTransportTestCase(TestCase):
         mock_ingest.enqueue.assert_called_once()
         args = mock_ingest.enqueue.call_args[0][0]
         self.assertEqual(args["project_id"], self.project.id)
+
+    @override_settings(GLITCHTIP_ENABLE_LOGS=True)
+    def test_sdk_client_routes_error_and_log(self):
+        """The installed SDK's own envelopes reach the ingest tasks.
+
+        The tests above build envelopes by hand; this one lets the SDK build
+        them, so an SDK upgrade that changes the transport or item format
+        fails here.
+        """
+        client = sentry_sdk.Client(
+            dsn=self.project_key.get_dsn(),
+            transport=InternalTransport,
+            default_integrations=False,
+        )
+        client.transport._project_key = self.project_key
+
+        with (
+            patch("apps.event_ingest.tasks.ingest_event") as mock_event,
+            patch("apps.logs.tasks.ingest_logs") as mock_logs,
+            sentry_sdk.isolation_scope() as scope,
+        ):
+            scope.set_client(client)
+            try:
+                raise ValueError("sdk boom")
+            except ValueError as e:
+                sentry_sdk.capture_exception(e)
+            sentry_logger.info("sdk log line")
+            client.flush()
+        client.close()
+
+        mock_event.enqueue.assert_called_once()
+        payload = mock_event.enqueue.call_args[0][0]["payload"]
+        self.assertEqual(payload["exception"]["values"][0]["value"], "sdk boom")
+        mock_logs.enqueue.assert_called_once()
+        logs = mock_logs.enqueue.call_args[0][0]["logs"]
+        self.assertEqual([log["body"] for log in logs], ["sdk log line"])
 
 
 class BeforeSendSelfRefTestCase(TestCase):

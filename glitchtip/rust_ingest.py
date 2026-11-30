@@ -218,7 +218,7 @@ def _report_anomalies(anomalies: list[dict], path: str) -> None:
         kind = anomaly.get("kind", "unknown")
         item_type = anomaly.get("item_type")
         with sentry_sdk.new_scope() as scope:
-            scope.level = "warning"
+            scope.set_level("warning")
             if kind == "unsupported-item-type":
                 # Same fingerprint the Python view uses, so a genuinely-new
                 # SDK item type keeps surfacing as its own issue.
@@ -250,7 +250,7 @@ def _report_anomalies(anomalies: list[dict], path: str) -> None:
     if remaining > 0:
         counts = Counter(a.get("kind", "unknown") for a in anomalies)
         with sentry_sdk.new_scope() as scope:
-            scope.level = "warning"
+            scope.set_level("warning")
             scope.fingerprint = ["envelope-anomaly-flood"]
             scope.set_context(
                 "rust ingest anomalies", {"total": len(anomalies), "by_kind": counts}

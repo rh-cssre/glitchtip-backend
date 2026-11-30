@@ -205,7 +205,7 @@ async def event_envelope_view(request: EventAuthHttpRequest, project_id: int):
                     if not isinstance(item_type, str):
                         item_type = "unknown"
                 with sentry_sdk.new_scope() as scope:
-                    scope.level = "warning"
+                    scope.set_level("warning")
                     scope.fingerprint = [
                         "envelope-unsupported-item-type",
                         item_type,

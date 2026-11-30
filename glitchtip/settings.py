@@ -503,25 +503,12 @@ def _is_self_referencing_dsn(sentry_dsn, glitchtip_url):
 
 
 if SENTRY_DSN:
-    import inspect
-
     import sentry_sdk
     from django.http import UnreadablePostError
     from sentry_sdk.integrations.asyncio import AsyncioIntegration
     from sentry_sdk.integrations.django import DjangoIntegration
-    from sentry_sdk.integrations.django import views as _sentry_django_views
+    from sentry_sdk.integrations.logging import LoggingIntegration
     from sentry_sdk.integrations.modules import ModulesIntegration
-
-    # Sentry's Django integration binds the deprecated asyncio.iscoroutinefunction
-    # alias in django/views.py and calls it once per request inside
-    # sentry_patched_make_view_atomic. On Python 3.14 that alias runs the warnings
-    # machinery (frame inspection + message formatting) on every call even when the
-    # DeprecationWarning is filtered out, churning the heap on every request. Point
-    # that one module-level name at the non-deprecated inspect.iscoroutinefunction
-    # instead of mutating the asyncio module globally. Sentry already guards
-    # django/asgi.py the same way but missed views.py; see
-    # https://github.com/getsentry/sentry-python/issues/6085
-    _sentry_django_views.iscoroutinefunction = inspect.iscoroutinefunction
 
     from glitchtip.internal_transport import InternalTransport
 
@@ -589,10 +576,35 @@ if SENTRY_DSN:
     # be disabled explicitly: it serializes all ~2600 sys.modules on every error.
     _disabled_integrations = [ModulesIntegration()]
 
+    # The SDK collects user identity, request bodies, headers and cookies by
+    # default and leaves stack frame variables unscrubbed. GlitchTip's own
+    # requests carry other people's events and credentials, so collect no
+    # more than the SDK did before it had per-category settings.
+    _pii_denylist = {
+        "mode": "denylist",
+        "terms": ["forwarded", "-ip", "remote-", "via", "-user"],
+    }
+    _data_collection = {
+        "user_info": False,
+        "http_bodies": [],
+        "http_headers": {"request": _pii_denylist},
+        "cookies": _pii_denylist,
+        "url_query_params": _pii_denylist,
+        "database_query_data": False,
+        "stack_frame_variables": {"mode": "denylist"},
+    }
+
     sentry_sdk.init(
         dsn=SENTRY_DSN,
         transport=InternalTransport if _is_self_referencing else None,
-        integrations=[DjangoIntegration(), AsyncioIntegration()],
+        integrations=[
+            DjangoIntegration(cache_spans=False),
+            AsyncioIntegration(),
+            LoggingIntegration(
+                level=logging.INFO if SENTRY_ENABLE_LOGS else None,
+                event_level=logging.ERROR,
+            ),
+        ],
         auto_enabling_integrations=False,
         disabled_integrations=_disabled_integrations,
         before_send=before_send,
@@ -600,12 +612,13 @@ if SENTRY_DSN:
         environment=ENVIRONMENT,
         auto_session_tracking=False,
         send_client_reports=False,
+        attach_stacktrace=False,
+        data_collection=_data_collection,
         sample_rate=SENTRY_SAMPLE_RATE,
         traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
         traces_sampler=traces_sampler,
         max_value_length=2048,
         max_breadcrumbs=20,
-        enable_logs=SENTRY_ENABLE_LOGS,
     )
     sentry_sdk.get_global_scope().set_attribute("service.name", SENTRY_SERVICE_NAME)
 
