@@ -138,15 +138,12 @@ def with_issue_details(
 
 
 def assigned_filter(value: str, user_id: int | None) -> Q:
-    """Q for an ``assigned:`` search term: me, my_teams, none, #team-slug or an email.
-
-    ``me`` and ``my_teams`` need the requesting user; without one they match
-    nothing rather than everything.
-    """
+    """Q for an ``assigned:`` search term: me, my_teams, none, #team-slug or an email."""
     keyword = value.lower()
     if keyword == "none":
         return Q(assigned_to_org_user__isnull=True, assigned_to_team__isnull=True)
     if keyword in ("me", "my_teams") and not user_id:
+        # No user: match nothing, not everything.
         return Q(pk__in=[])
     if keyword == "me":
         return Q(assigned_to_org_user__user_id=user_id)

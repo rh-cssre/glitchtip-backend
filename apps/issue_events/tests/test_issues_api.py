@@ -779,17 +779,23 @@ class IssueAPITestCase(GlitchTestCase):
             self.assertEqual(res.status_code, 200)
             return {issue["id"] for issue in res.json()}
 
-        self.assertEqual(await ids("assigned:me"), {str(mine.id)})
-        self.assertEqual(await ids("assigned:my_teams"), {str(my_team.id)})
-        self.assertEqual(await ids("assigned:none"), {str(nobody.id)})
-        self.assertEqual(await ids(f"assigned:#{other_team.slug}"), {str(other.id)})
-        # Email matching ignores case.
-        self.assertEqual(await ids("assigned:teammate@acme.test"), {str(theirs.id)})
-        self.assertEqual(await ids("assigned:#no-such-team"), set())
-        # Combines with other terms.
         await IssueIndex.objects.filter(issue=mine).aupdate(status=EventStatus.RESOLVED)
-        self.assertEqual(await ids("is:resolved assigned:me"), {str(mine.id)})
-        self.assertEqual(await ids("is:unresolved assigned:me"), set())
+        for query, expected in (
+            ("assigned:me", {mine}),
+            ("assigned:my_teams", {my_team}),
+            ("assigned:none", {nobody}),
+            (f"assigned:#{other_team.slug}", {other}),
+            # Email matching ignores case.
+            ("assigned:teammate@acme.test", {theirs}),
+            ("assigned:#no-such-team", set()),
+            # Combines with other terms.
+            ("is:resolved assigned:me", {mine}),
+            ("is:unresolved assigned:me", set()),
+        ):
+            with self.subTest(query=query):
+                self.assertEqual(
+                    await ids(query), {str(issue.id) for issue in expected}
+                )
 
     async def test_assigned_me_without_a_user_matches_nothing(self):
         await amake_issue(project=self.project, assigned_to_org_user=self.org_user)
@@ -799,6 +805,21 @@ class IssueAPITestCase(GlitchTestCase):
                 Issue.objects.filter(project=self.project), {"query": term}
             )
             self.assertEqual(await qs.acount(), 0, term)
+
+    async def test_my_teams_without_a_team_matches_nothing(self):
+        await self.team.members.aremove(self.org_user)
+        await amake_issue(project=self.project, assigned_to_team=self.team)
+        res = await self.async_client.get(self.list_url, {"query": "assigned:my_teams"})
+        self.assertEqual(res.json(), [])
+
+    async def test_bulk_delete_by_assigned_me(self):
+        mine = await amake_issue(
+            project=self.project, assigned_to_org_user=self.org_user
+        )
+        nobody = await amake_issue(project=self.project)
+        await self.async_client.delete(f"{self.list_url}?query=assigned:me")
+        self.assertFalse(await Issue.objects.filter(id=mine.id).aexists())
+        self.assertTrue(await Issue.objects.filter(id=nobody.id).aexists())
 
     async def test_filter_by_assignee_keywords_ignore_case(self):
         mine = await amake_issue(
@@ -819,6 +840,7 @@ class IssueAPITestCase(GlitchTestCase):
             organization=other_org,
             user=self.user,
         )
+        await twin_team.members.aadd(twin_member)
         await amake_issue(project=other_project, assigned_to_team=twin_team)
         await amake_issue(project=other_project, assigned_to_org_user=twin_member)
         ours = await amake_issue(project=self.project, assigned_to_team=self.team)
@@ -827,6 +849,8 @@ class IssueAPITestCase(GlitchTestCase):
             (f"assigned:#{self.team.slug}", {str(ours.id)}),
             (f"assigned:{self.user.email}", set()),
             ("assigned:me", set()),
+            # Membership of the twin team elsewhere doesn't count here.
+            ("assigned:my_teams", {str(ours.id)}),
         ):
             res = await self.async_client.get(self.list_url, {"query": query})
             self.assertEqual({issue["id"] for issue in res.json()}, expected, query)
