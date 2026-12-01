@@ -32,7 +32,7 @@ async def oauth_consent(request):
             {
                 "client_name": data.get("client_name") or "",
                 "client_id": data.get("client_id", ""),
-                "redirect_host": urlsplit(redirect_uri).netloc,
+                "redirect_host": _redirect_display(redirect_uri),
                 "scopes": data.get("scopes") or [],
                 "signed_data": request.GET["data"],
             },
@@ -63,6 +63,17 @@ async def oauth_consent(request):
     await cache.aset(_grant_cache_key(code), grant_data, AUTH_CODE_LIFETIME)
 
     return _redirect_to_client(redirect_uri, {"code": code}, data.get("state"))
+
+
+def _redirect_display(redirect_uri: str) -> str:
+    # Not netloc: userinfo would let https://claude.ai@evil.example/ read as claude.ai.
+    parts = urlsplit(redirect_uri)
+    host = parts.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    return host
 
 
 def _redirect_to_client(redirect_uri: str, params: dict, state: str | None):

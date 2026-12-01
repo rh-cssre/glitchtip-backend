@@ -51,6 +51,19 @@ class OAuthConsentViewTest(TestCase):
         self.assertContains(resp, "event:read")
         self.assertContains(resp, "Authorize")
 
+    def test_get_shows_redirect_host_only(self):
+        self.client.force_login(self.user)
+        cases = [
+            ("https://claude.ai@evil.example:8443/cb", "evil.example:8443"),
+            ("http://[::1]:3000/cb", "[::1]:3000"),
+        ]
+        for redirect_uri, shown in cases:
+            with self.subTest(redirect_uri):
+                signed = _make_signed_data(redirect_uri=redirect_uri)
+                resp = self.client.get(reverse("oauth_consent") + f"?data={signed}")
+                self.assertContains(resp, f"<strong>{shown}</strong>", html=False)
+                self.assertNotContains(resp, "claude.ai@")
+
     def test_post_stores_grant_and_redirects(self):
         self.client.force_login(self.user)
         signed = _make_signed_data()
