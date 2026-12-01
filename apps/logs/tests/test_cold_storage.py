@@ -96,6 +96,17 @@ class DuckDBConnectionTestCase(TestCase):
         finally:
             conn.close()
 
+    @override_settings(DUCKDB_THREADS=3)
+    def test_async_io_threads_capped(self):
+        conn = gcs._create_duckdb_connection()
+        try:
+            async_threads = conn.execute(
+                "SELECT current_setting('async_threads')"
+            ).fetchone()[0]
+            self.assertEqual(async_threads, 3)
+        finally:
+            conn.close()
+
 
 class ColdStorageBackendTestCase(TestCase):
     """Test cold storage backend detection."""

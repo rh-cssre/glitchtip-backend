@@ -430,7 +430,13 @@ def _create_duckdb_connection(storage=None):
     if storage is None:
         storage = get_cold_storage_backend()
 
-    config = {}
+    threads = int(getattr(settings, "DUCKDB_THREADS", 2))
+    # DuckDB 2.0 starts a pool of async I/O threads at connect time, sized
+    # from the host core count and not bounded by ``threads``. Every
+    # connection gets its own pool, and each thread reserves stack and arena
+    # address space, so on a large Kubernetes node this inflates VmPeak much
+    # as the uncapped ``threads`` pool did. It can only be sized at connect.
+    config = {"async_threads": threads}
     ext_dir = getattr(settings, "DUCKDB_EXTENSION_DIRECTORY", None)
     if ext_dir:
         config["extension_directory"] = ext_dir
@@ -452,8 +458,7 @@ def _create_duckdb_connection(storage=None):
     # allocates scan buffers outside the memory_limit setting (which only
     # bounds DuckDB's internal buffer pool, not thread stacks or mmap'd
     # file regions), causing VmPeak to explode to 8+ GB.
-    threads = getattr(settings, "DUCKDB_THREADS", 2)
-    conn.execute(f"SET threads = {int(threads)}")
+    conn.execute(f"SET threads = {threads}")
 
     # Auto-detect a writable temp directory for DuckDB spill-to-disk.
     # Explicit setting takes priority, then Python's tempfile default.
