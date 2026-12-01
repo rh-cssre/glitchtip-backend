@@ -186,6 +186,7 @@ class OrganizationUsersTestCase(TestCase):
         self.assertEqual(org_user.user_id, winner.id)
 
     async def test_organization_users_accept_invite_as_existing_member(self):
+        # setUp logs in self.user, already a member of self.organization
         org_user = await OrganizationUser.objects.acreate(
             organization=self.organization,
             email="second-address@example.com",

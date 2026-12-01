@@ -1,6 +1,5 @@
 from asgiref.sync import sync_to_async
 from django.conf import settings
-from django.contrib.auth import aget_user
 from django.core.cache import cache
 from django.db.models import Exists, OuterRef, QuerySet
 from django.db.utils import IntegrityError
@@ -467,16 +466,16 @@ async def accept_invite(
     """Accepts invite to organization"""
     org_user = await validate_token(org_user_id, token)
     if payload.accept_invite:
-        user = await aget_user(request)
+        user_id = request.auth.user_id
         # Checked first so a member gets a clear error instead of the
         # (user, organization) unique constraint.
         if await OrganizationUser.objects.filter(
-            organization_id=org_user.organization_id, user=user
+            organization_id=org_user.organization_id, user_id=user_id
         ).aexists():
             raise HttpError(409, "You are already a member of this organization")
         claimed = await OrganizationUser.objects.filter(
             pk=org_user.pk, user__isnull=True
-        ).aupdate(user=user, email=None, modified=timezone.now())
+        ).aupdate(user_id=user_id, email=None, modified=timezone.now())
         if not claimed:
             raise HttpError(403, "This invite has already been accepted")
     org_user = (
