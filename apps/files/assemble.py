@@ -11,6 +11,7 @@ from urllib.parse import urljoin
 from uuid import UUID
 
 from django.core.cache import cache
+from django.db import transaction
 
 from apps.organizations_ext.models import Organization
 from apps.releases.models import Release
@@ -160,9 +161,8 @@ def assemble_artifacts(
     bundle_file, temp_file = rv
     scratchpad = tempfile.mkdtemp()
     files: list[File] = []
-    urls: dict[int, str] = {}
 
-    def _fail_and_cleanup(detail: str):
+    def fail(detail: str):
         set_assemble_status(
             AssembleTask.ARTIFACTS,
             organization.pk,
@@ -172,8 +172,46 @@ def assemble_artifacts(
         )
         if files:
             File.objects.filter(id__in=[f.id for f in files]).delete()
-        shutil.rmtree(scratchpad)
-        bundle_file.delete()
+
+    # An unexpected exception must still end in a terminal status, or upload
+    # tools poll until they time out.
+    try:
+        _assemble_bundle(
+            organization, version, checksum, temp_file, scratchpad, files, fail
+        )
+    except Exception:
+        logger.exception(
+            "assemble_artifacts: failed for org %s checksum %s",
+            organization.pk,
+            checksum,
+        )
+        fail("Failed to assemble bundle")
+    finally:
+        shutil.rmtree(scratchpad, ignore_errors=True)
+        try:
+            bundle_file.delete()
+        except Exception:
+            # The upload itself is saved; only the uploaded zip is left over.
+            logger.exception(
+                "assemble_artifacts: could not delete bundle file %s", bundle_file.pk
+            )
+
+
+def _assemble_bundle(
+    organization: Organization,
+    version: str | None,
+    checksum: str,
+    temp_file,
+    scratchpad: str,
+    files: list[File],
+    fail,
+):
+    """
+    The body of assemble_artifacts. Appends every File it creates to ``files``
+    so the caller can delete them on failure, and calls ``fail`` for a
+    rejected upload. The caller owns the scratchpad and bundle file.
+    """
+    urls: dict[int, str] = {}
 
     try:
         safe_extract_zip(temp_file, scratchpad, strip_toplevel=False)
@@ -189,7 +227,7 @@ def assemble_artifacts(
             checksum,
             err,
         )
-        _fail_and_cleanup(f"Failed to extract bundle: {err}")
+        fail(f"Failed to extract bundle: {err}")
         return
     except Exception:
         # Catch broadly: zipfile raises BadZipFile, but other I/O errors are
@@ -200,9 +238,7 @@ def assemble_artifacts(
             checksum,
             exc_info=True,
         )
-        _fail_and_cleanup(
-            "Failed to extract bundle: uploaded file is not a valid zip archive"
-        )
+        fail("Failed to extract bundle: uploaded file is not a valid zip archive")
         return
 
     try:
@@ -217,16 +253,16 @@ def assemble_artifacts(
             checksum,
             exc_info=True,
         )
-        _fail_and_cleanup("Failed to open release manifest")
+        fail("Failed to open release manifest")
         return
 
     if organization.slug != manifest.get("org"):
-        _fail_and_cleanup("Organization does not match uploaded bundle")
+        fail("Organization does not match uploaded bundle")
         return
 
     release_name = manifest.get("release")
     if release_name != version:
-        _fail_and_cleanup("Release does not match uploaded bundle")
+        fail("Release does not match uploaded bundle")
         return
 
     release: Release | None = None
@@ -241,7 +277,7 @@ def assemble_artifacts(
     for rel_path, artifact in artifacts.items():
         full_path = path.normpath(path.join(scratchpad, rel_path))
         if not full_path.startswith(path.normpath(scratchpad) + path.sep):
-            _fail_and_cleanup("Invalid path in manifest")
+            fail("Invalid path in manifest")
             return
 
         artifact_url = artifact.get("url", rel_path)
@@ -354,52 +390,54 @@ def assemble_artifacts(
     complete_bundles = [b for b in bundles if b.sourcemap_file is not None]
     incomplete_bundles = [b for b in bundles if b.sourcemap_file is None]
 
-    # Collect old file IDs before upsert so we can clean them up
-    old_file_ids: set[int] = set()
-    if complete_bundles:
-        complete_debug_ids = [b.debug_id for b in complete_bundles if b.debug_id]
-        if complete_debug_ids:
-            for file_id, sm_id in DebugSymbolBundle.objects.filter(
-                organization=organization, debug_id__in=complete_debug_ids
-            ).values_list("file_id", "sourcemap_file_id"):
-                if file_id:
-                    old_file_ids.add(file_id)
-                if sm_id:
-                    old_file_ids.add(sm_id)
+    # A failed insert must roll back the upsert before it. Otherwise existing
+    # bundles point at the new files, and fail() deletes those, cascading to
+    # the bundles.
+    with transaction.atomic():
+        # Collect old file IDs before upsert so we can clean them up
+        old_file_ids: set[int] = set()
+        if complete_bundles:
+            complete_debug_ids = [b.debug_id for b in complete_bundles if b.debug_id]
+            if complete_debug_ids:
+                for file_id, sm_id in DebugSymbolBundle.objects.filter(
+                    organization=organization, debug_id__in=complete_debug_ids
+                ).values_list("file_id", "sourcemap_file_id"):
+                    if file_id:
+                        old_file_ids.add(file_id)
+                    if sm_id:
+                        old_file_ids.add(sm_id)
 
-        DebugSymbolBundle.objects.bulk_create(
-            complete_bundles,
-            update_conflicts=True,
-            unique_fields=["organization", "debug_id"],
-            update_fields=["file", "sourcemap_file", "release", "data"],
-        )
+            DebugSymbolBundle.objects.bulk_create(
+                complete_bundles,
+                update_conflicts=True,
+                unique_fields=["organization", "debug_id"],
+                update_fields=["file", "sourcemap_file", "release", "data"],
+            )
 
-    if incomplete_bundles:
-        DebugSymbolBundle.objects.bulk_create(
-            incomplete_bundles,
-            ignore_conflicts=True,
-        )
+        if incomplete_bundles:
+            DebugSymbolBundle.objects.bulk_create(
+                incomplete_bundles,
+                ignore_conflicts=True,
+            )
 
-    # Clean up replaced files, plus the skipped artifacts uploaded above. Both
-    # run only once the inserts have succeeded, and only for files no surviving
-    # bundle points at — a skipped source map can still be another bundle's
-    # sourcemap_file. Deleting the File row moves its blob from the multi-day
-    # retention pass onto the 24 hour orphan pass in maintenance.py.
-    if old_file_ids or unreferenceable_files:
-        new_file_ids = {b.file_id for b in bundles if b.file_id} | {
-            b.sourcemap_file_id for b in bundles if b.sourcemap_file_id
-        }
-        orphaned_ids = (
-            old_file_ids | {f.id for f in unreferenceable_files}
-        ) - new_file_ids
-        if orphaned_ids:
-            File.objects.filter(id__in=orphaned_ids).delete()
+        # Clean up replaced files, plus the skipped artifacts uploaded above. Both
+        # run only once the inserts have succeeded, and only for files no surviving
+        # bundle points at — a skipped source map can still be another bundle's
+        # sourcemap_file. Deleting the File row moves its blob from the multi-day
+        # retention pass onto the 24 hour orphan pass in maintenance.py.
+        if old_file_ids or unreferenceable_files:
+            new_file_ids = {b.file_id for b in bundles if b.file_id} | {
+                b.sourcemap_file_id for b in bundles if b.sourcemap_file_id
+            }
+            orphaned_ids = (
+                old_file_ids | {f.id for f in unreferenceable_files}
+            ) - new_file_ids
+            if orphaned_ids:
+                File.objects.filter(id__in=orphaned_ids).delete()
 
     set_assemble_status(
         AssembleTask.ARTIFACTS, organization.pk, checksum, ChunkFileState.OK
     )
-    shutil.rmtree(scratchpad)
-    bundle_file.delete()
 
 
 def assemble_file(
