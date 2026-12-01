@@ -298,6 +298,17 @@ class WebhookTestCase(GlitchTipTestCase):
         json_data = json.dumps(mock_post.call_args.kwargs["json"])
         self.assertIn('"name": "Custom_tag", "value": "custom_value"', json_data)
 
+    def test_issue_hex_color_by_level(self):
+        # make_issue reads the level back from the database, as a plain int
+        for level, color in (
+            (LogLevel.INFO, "#4b60b4"),
+            (LogLevel.WARNING, "#e9b949"),
+            (LogLevel.ERROR, "#e52b50"),
+            (LogLevel.FATAL, "#e52b50"),
+        ):
+            with self.subTest(level=level.label):
+                self.assertEqual(make_issue(level=level).get_hex_color(), color)
+
     @mock.patch("aiohttp.ClientSession")
     def test_send_issue_with_tags_as_googlechat_webhook(self, MockSession):
         mock_constructor, mock_post = _mock_aiohttp_session()
