@@ -352,6 +352,35 @@ class UptimeTestCase(GlitchTipTestCaseMixin, TransactionTestCase):
         self.assertIn("https://example.com", payload)
 
     @mock.patch("aiohttp.ClientSession")
+    def test_slack_webhook_escapes_remote_error_text(self, MockSession):
+        from apps.alerts.tests.test_webhooks import _mock_aiohttp_session
+
+        mock_constructor, mock_post = _mock_aiohttp_session()
+        MockSession.side_effect = mock_constructor
+
+        self.create_user_and_project()
+        # An exception message can quote the remote host, so it is untrusted.
+        check = baker.make(
+            "uptime.MonitorCheck",
+            monitor__monitor_type=MonitorType.GET,
+            monitor__url="https://example.com",
+            monitor__project=self.project,
+            is_up=False,
+            reason=MonitorCheckReason.NETWORK,
+            data={"failure": {"error": "<https://evil.example|Sign in>"}},
+        )
+        recipient = baker.make(
+            "alerts.AlertRecipient",
+            recipient_type="slack",
+            url="https://hooks.slack.com/services/test",
+        )
+        async_to_sync(send_uptime_as_webhook)(recipient, check.pk, True, timezone.now())
+        payload = mock_post.call_args.kwargs["json"]
+        for text in (payload["text"], payload["blocks"][1]["text"]["text"]):
+            self.assertIn("&lt;https://evil.example|Sign in&gt;", text)
+            self.assertNotIn("<https://evil.example", text)
+
+    @mock.patch("aiohttp.ClientSession")
     def test_generic_webhook_includes_reason(self, MockSession):
         from apps.alerts.tests.test_webhooks import _mock_aiohttp_session
 
