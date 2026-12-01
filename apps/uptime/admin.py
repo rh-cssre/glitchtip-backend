@@ -1,7 +1,8 @@
-from django.conf import settings
 from django.contrib import admin
 from django.urls import reverse
 from django.utils import timezone
+
+from glitchtip.utils import absolute_url
 
 from .models import Monitor, StatusPage
 
@@ -38,12 +39,14 @@ class MonitorAdmin(admin.ModelAdmin):
 
     def heartbeat_endpoint(self, obj):
         if obj.endpoint_id:
-            return settings.GLITCHTIP_URL.geturl() + reverse(
-                "api:heartbeat_check",
-                kwargs={
-                    "organization_slug": obj.organization.slug,
-                    "endpoint_id": obj.endpoint_id,
-                },
+            return absolute_url(
+                reverse(
+                    "api:heartbeat_check",
+                    kwargs={
+                        "organization_slug": obj.organization.slug,
+                        "endpoint_id": obj.endpoint_id,
+                    },
+                )
             )
 
 

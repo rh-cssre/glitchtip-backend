@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 from django.core.files.base import File as DjangoFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
-from django.urls import reverse
+from django.urls import clear_script_prefix, reverse, set_script_prefix
 from model_bakery import baker
 
 from apps.sourcecode.models import DebugSymbolBundle
@@ -68,6 +68,19 @@ class ChunkUploadAPITestCase(GlitchTipTestCaseMixin, TestCase):
         )
         self.assertEqual(data["url"], base_url.geturl() + expected_path)
         self.assertTrue(data["url"].startswith("https://"))
+
+    async def test_get_absolute_url_holds_base_path_once(self):
+        """Behind BASE_PATH, the absolute chunk upload URL holds the base path once."""
+        path = reverse("api:get_chunk_upload_info", args=[self.organization.slug])
+        set_script_prefix("/glitchtip/")
+        self.addCleanup(clear_script_prefix)
+        with override_settings(
+            GLITCHTIP_CHUNK_UPLOAD_USE_RELATIVE_URL=False,
+            GLITCHTIP_URL=urlparse("https://example.com/glitchtip"),
+        ):
+            res = await self.async_client.get(self.url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["url"], "https://example.com/glitchtip" + path)
 
     async def test_post(self):
         content = b"sample debug file content"

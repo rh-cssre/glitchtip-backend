@@ -9,6 +9,7 @@ from pydantic import ConfigDict, EmailStr
 
 from apps.users.schema import UserSchema
 from glitchtip.schema import CamelSchema
+from glitchtip.utils import absolute_url
 
 from .invitation_backend import InvitationTokenGenerator
 from .models import (
@@ -126,9 +127,7 @@ class OrganizationUserInviteSchema(OrganizationUserSchema):
             # Already accepted -- no pending invite to link to.
             return None
         token = InvitationTokenGenerator().make_token(obj)
-        return settings.GLITCHTIP_URL.geturl() + reverse(
-            "invitations_register", args=[obj.pk, token]
-        )
+        return absolute_url(reverse("invitations_register", args=[obj.pk, token]))
 
 
 class OrganizationSocialAppBase(CamelSchema):
@@ -198,7 +197,7 @@ class OrganizationSocialAppSchema(CamelSchema, ModelSchema):
                 path = reverse(f"{obj.provider}_callback")
         except NoReverseMatch:
             return None
-        return settings.GLITCHTIP_URL.geturl().rstrip("/") + path
+        return absolute_url(path)
 
     @staticmethod
     def resolve_login_url(obj):
