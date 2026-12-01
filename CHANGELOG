@@ -9,6 +9,7 @@
 - Fix: Sourcemap uploads that fail unexpectedly now report `error` and clean up. Before, an upload that hit an unexpected error (for example, a manifest entry without a `type`) stayed at `assembling`, so upload tools waited until they timed out, and its extracted files were left on disk. A re-upload that failed while saving could also delete the existing source map for the same debug id; the save is now all or nothing.
 - Fix: Alerts no longer miss events because of when the alert task runs. An alert counted events in the timespan ending at the time of the run, so an event received just after one run could be too old by the next, and a one-event alert with a one-minute timespan, the default, sometimes never fired (#525). The timespan now ends at the issue's newest event instead, so a late run judges the same events a punctual one would have. An alert run that started while ingest was still writing an event's batch could also miss that event for good; ingest now queues the issue for alerts only after its events are written.
 - Fix: Alert notifications for warning issues are colored. Discord embeds, generic webhook attachments and Google Chat cards had no color for warning issues, while info and error issues did.
+- Fix: Accepting an invite to an organization you already belong to returns a clear "already a member" error instead of a server error.
 
 # 7.0.0
 
