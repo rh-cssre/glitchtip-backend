@@ -1,6 +1,6 @@
 import json
 import time
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from django.contrib.auth.decorators import login_required
 from django.core import signing
@@ -14,6 +14,17 @@ from apps.api_tokens.models import generate_token
 from .provider import AUTH_CODE_LIFETIME, _grant_cache_key
 
 SIGNED_DATA_MAX_AGE = 600  # 10 minutes
+BLOCKED_REDIRECT_SCHEMES = {"javascript", "data", "vbscript", "file"}
+
+
+class ClientRedirect(HttpResponseRedirect):
+    """Allow any scheme but script/local ones: native MCP clients use custom schemes."""
+
+    def __init__(self, redirect_to, *args, **kwargs):
+        scheme = urlsplit(redirect_to).scheme
+        if scheme not in BLOCKED_REDIRECT_SCHEMES:
+            self.allowed_schemes = [scheme]
+        super().__init__(redirect_to, *args, **kwargs)
 
 
 @login_required
@@ -25,6 +36,10 @@ async def oauth_consent(request):
         return HttpResponseBadRequest("Invalid or expired authorization request.")
 
     redirect_uri = data["redirect_uri"]
+    # DCR accepts any scheme; refuse these before showing consent or storing a grant.
+    if urlsplit(redirect_uri).scheme in BLOCKED_REDIRECT_SCHEMES:
+        return HttpResponseBadRequest("Unsupported redirect URI scheme.")
+
     if request.method == "GET":
         return TemplateResponse(
             request,
@@ -73,11 +88,15 @@ def _redirect_display(redirect_uri: str) -> str:
         host = f"[{host}]"
     if parts.port:
         host = f"{host}:{parts.port}"
-    return host
+    if parts.scheme in ("http", "https"):
+        return host
+    if not host:
+        return urlunsplit(parts._replace(query="", fragment=""))
+    return f"{parts.scheme}://{host}"
 
 
 def _redirect_to_client(redirect_uri: str, params: dict, state: str | None):
     if state:
         params["state"] = state
     separator = "&" if "?" in redirect_uri else "?"
-    return HttpResponseRedirect(f"{redirect_uri}{separator}{urlencode(params)}")
+    return ClientRedirect(f"{redirect_uri}{separator}{urlencode(params)}")

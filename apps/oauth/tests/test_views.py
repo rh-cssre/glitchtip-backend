@@ -56,6 +56,11 @@ class OAuthConsentViewTest(TestCase):
         cases = [
             ("https://claude.ai@evil.example:8443/cb", "evil.example:8443"),
             ("http://[::1]:3000/cb", "[::1]:3000"),
+            (
+                "cursor://anysphere.cursor-mcp/oauth/cb?x=1",
+                "cursor://anysphere.cursor-mcp",
+            ),
+            ("com.example.app:/oauth?x=1", "com.example.app:/oauth"),
         ]
         for redirect_uri, shown in cases:
             with self.subTest(redirect_uri):
@@ -88,6 +93,23 @@ class OAuthConsentViewTest(TestCase):
         self.assertEqual(grant["client_id"], "test-client-id")
         self.assertEqual(grant["user_id"], self.user.id)
         self.assertEqual(grant["scopes"], ["org:read", "event:read"])
+
+    def test_post_redirects_to_custom_scheme(self):
+        self.client.force_login(self.user)
+        signed = _make_signed_data(redirect_uri="cursor://anysphere.cursor-mcp/cb")
+        resp = self.client.post(reverse("oauth_consent") + f"?data={signed}")
+        self.assertEqual(resp.status_code, 302)
+        self.assertTrue(
+            resp["Location"].startswith("cursor://anysphere.cursor-mcp/cb?code=")
+        )
+
+    def test_blocked_redirect_scheme_rejected(self):
+        self.client.force_login(self.user)
+        signed = _make_signed_data(redirect_uri="javascript:alert(1)")
+        url = reverse("oauth_consent") + f"?data={signed}"
+        for method in (self.client.get, self.client.post):
+            with self.subTest(method.__name__):
+                self.assertEqual(method(url).status_code, 400)
 
     def test_post_encodes_state(self):
         self.client.force_login(self.user)
