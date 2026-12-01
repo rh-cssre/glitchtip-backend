@@ -1413,6 +1413,7 @@ if os.getenv("EMAIL_USE_TLS"):
     EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS")
 if os.getenv("EMAIL_USE_SSL"):
     EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL")
+# Django's SMTP default is no timeout, so a dead server would hang the request.
 EMAIL_TIMEOUT = env.int("EMAIL_TIMEOUT", 10)
 if os.getenv("EMAIL_FILE_PATH"):
     EMAIL_FILE_PATH = env.str("EMAIL_FILE_PATH")
