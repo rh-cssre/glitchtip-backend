@@ -32,6 +32,7 @@ from .constants import (
     MonitorType,
 )
 from .models import MonitorCheck
+from .reasons import redact_url_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -51,10 +52,6 @@ PAYLOAD_LIMIT = 2_000_000  # 2mb
 PAYLOAD_SAVE_LIMIT = 500_000  # pseudo 500kb
 
 _WHITESPACE = re.compile(r"\s+")
-# Userinfo in a URL: aiohttp interpolates the request URL into its messages and
-# yarl does not mask the password, so a monitor pointed at
-# https://user:secret@host would otherwise carry the credentials out.
-_URL_CREDENTIALS = re.compile(r"://[^/\s@]*@")
 
 
 def sanitize_error(error) -> str | None:
@@ -76,7 +73,8 @@ def sanitize_error(error) -> str | None:
     flat = _WHITESPACE.sub(" ", text).strip()
     flat = "".join(char for char in flat if char.isprintable())
     # Before truncation: a cut mid-URL could leave the password showing.
-    flat = _URL_CREDENTIALS.sub("://***@", flat)
+    # aiohttp interpolates the request URL and yarl does not mask it.
+    flat = redact_url_credentials(flat)
     if not flat:
         return None
     if len(flat) > FAILURE_ERROR_MAX_LENGTH:

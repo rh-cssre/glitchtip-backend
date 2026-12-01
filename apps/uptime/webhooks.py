@@ -23,6 +23,7 @@ from apps.alerts.webhooks import (
 )
 
 from .models import Monitor, MonitorCheck
+from .reasons import redact_url_credentials
 
 
 @dataclass
@@ -234,7 +235,8 @@ def _uptime_message(monitor, monitor_check, went_down: bool) -> str:
     if reason_text := monitor_check.get_reason_text():
         lines.append(gettext("Reason: %s") % reason_text)
     if monitor.url:
-        lines.append(gettext("URL: %s") % monitor.url)
+        # Chat webhooks reach people who cannot open the monitor.
+        lines.append(gettext("URL: %s") % redact_url_credentials(monitor.url))
     if monitor_check.response_time is not None:
         lines.append(gettext("Response time: %s ms") % monitor_check.response_time)
     return "\n".join(lines)

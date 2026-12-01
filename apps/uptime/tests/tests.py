@@ -381,6 +381,28 @@ class UptimeTestCase(GlitchTipTestCaseMixin, TransactionTestCase):
             self.assertNotIn("<https://evil.example", text)
 
     @mock.patch("aiohttp.ClientSession")
+    def test_webhook_masks_monitor_url_credentials(self, MockSession):
+        from apps.alerts.tests.test_webhooks import _mock_aiohttp_session
+
+        mock_constructor, mock_post = _mock_aiohttp_session()
+        MockSession.side_effect = mock_constructor
+
+        self.create_user_and_project()
+        check = self._down_check()
+        Monitor.objects.filter(pk=check.monitor_id).update(
+            url="https://user:secret@example.com/health"
+        )
+        recipient = baker.make(
+            "alerts.AlertRecipient",
+            recipient_type="webhook",
+            url="https://webhook.example.com",
+        )
+        async_to_sync(send_uptime_as_webhook)(recipient, check.pk, True, timezone.now())
+        payload = json.dumps(mock_post.call_args.kwargs["json"])
+        self.assertIn("URL: https://***@example.com/health", payload)
+        self.assertNotIn("secret", payload)
+
+    @mock.patch("aiohttp.ClientSession")
     def test_generic_webhook_includes_reason(self, MockSession):
         from apps.alerts.tests.test_webhooks import _mock_aiohttp_session
 

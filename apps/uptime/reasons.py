@@ -11,6 +11,7 @@ importable from the probe, the API, the email and the webhooks alike.
 """
 
 import json
+import re
 from typing import Any, NamedTuple
 
 from django.utils.translation import gettext
@@ -24,6 +25,13 @@ from .constants import (
     MonitorCheckReason,
     MonitorType,
 )
+
+_URL_CREDENTIALS = re.compile(r"://[^/\s@]*@")
+
+
+def redact_url_credentials(text: str) -> str:
+    """Mask the userinfo of any URL in ``text``: https://user:secret@host."""
+    return _URL_CREDENTIALS.sub("://***@", text)
 
 
 class FailureFacts(NamedTuple):
