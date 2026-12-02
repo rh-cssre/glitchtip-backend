@@ -96,6 +96,11 @@ def claim_assemble(task: AssembleTask, scope, checksum) -> bool:
     )
 
 
+def release_assemble_claim(task: AssembleTask, scope, checksum):
+    """Undo a claim whose work never got queued, so the next poll can retry."""
+    cache.delete(_get_cache_key(task, scope, checksum))
+
+
 def get_assemble_status(
     task: AssembleTask, scope, checksum
 ) -> tuple[ChunkFileState, str | None] | None:

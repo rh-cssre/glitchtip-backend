@@ -24,7 +24,9 @@ from ninja.pagination import paginate
 from apps.files.assemble import (
     AssembleTask,
     ChunkFileState,
+    claim_assemble,
     get_assemble_status,
+    release_assemble_claim,
     set_assemble_status,
 )
 from apps.files.models import File, FileBlob
@@ -166,7 +168,16 @@ async def difs_assemble_api(
             continue
 
         responses[checksum] = {"state": DIF_STATE_CREATED, "missingChunks": []}
-        await difs_assemble.aenqueue(project.id, name, checksum, chunks, debug_id)
+        if await sync_to_async(claim_assemble)(AssembleTask.DIF, project.id, checksum):
+            try:
+                await difs_assemble.aenqueue(
+                    project.id, name, checksum, chunks, debug_id
+                )
+            except BaseException:
+                await sync_to_async(release_assemble_claim)(
+                    AssembleTask.DIF, project.id, checksum
+                )
+                raise
 
     return responses
 
