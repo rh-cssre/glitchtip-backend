@@ -1473,7 +1473,6 @@ ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 # confirmations that can't be delivered. With email configured, keep allauth's
 # default "optional" behavior (login allowed, confirmation sent in background).
 ACCOUNT_EMAIL_VERIFICATION = "optional" if EMAIL_ENABLED else "none"
-ACCOUNT_REAUTHENTICATION_TIMEOUT = SESSION_COOKIE_AGE  # Disabled for now
 # Absolute, so emailed links and redirects keep BASE_PATH and the public host.
 _FRONTEND_URL = GLITCHTIP_URL.geturl().rstrip("/")
 LOGIN_REDIRECT_URL = f"{_FRONTEND_URL}/"

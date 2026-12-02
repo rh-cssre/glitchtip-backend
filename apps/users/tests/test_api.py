@@ -1,12 +1,10 @@
+import time
 from urllib.parse import unquote
 
+from allauth.mfa import app_settings as mfa_settings
 from allauth.mfa.models import Authenticator
 from allauth.mfa.recovery_codes.internal.auth import RecoveryCodes
-from allauth.mfa.totp.internal.auth import (
-    format_hotp_value,
-    hotp_value,
-    yield_hotp_counters_from_time,
-)
+from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value
 from allauth_async.mfa.adapter import AsyncDefaultMFAAdapter
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -95,8 +93,10 @@ class MFAManagementTestCase(TestCase):
         self.assertEqual(res.status_code, 200)
 
         url = "/_allauth/browser/v1/account/authenticators/totp"
-        secret = self.client.get(url).json()["meta"]["secret"]
-        counter = next(yield_hotp_counters_from_time()) + 1  # the current step
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 404)  # no TOTP yet; carries the secret
+        secret = res.json()["meta"]["secret"]
+        counter = int(time.time()) // mfa_settings.TOTP_PERIOD
         code = format_hotp_value(hotp_value(secret, counter))
         res = self.client.post(url, {"code": code}, content_type="application/json")
         self.assertEqual(res.status_code, 200)
