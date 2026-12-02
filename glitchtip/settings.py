@@ -1496,6 +1496,9 @@ MFA_TOTP_ISSUER = GLITCHTIP_URL.hostname
 MFA_TOTP_TOLERANCE = 1
 MFA_SUPPORTED_TYPES = ["totp", "webauthn", "recovery_codes"]
 MFA_PASSKEY_LOGIN_ENABLED = True
+# The frontend has no reauthentication step, so managing MFA would answer
+# 401 to a freshly signed-in user. Re-enable once the UI can reauthenticate.
+MFA_REAUTHENTICATION_REQUIRED = False
 MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = DEBUG
 SOCIALACCOUNT_ADAPTER = "glitchtip.adapters.CustomSocialAccountAdapter"
 INVITATION_BACKEND = "apps.organizations_ext.invitation_backend.InvitationBackend"

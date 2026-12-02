@@ -2,6 +2,11 @@ from urllib.parse import unquote
 
 from allauth.mfa.models import Authenticator
 from allauth.mfa.recovery_codes.internal.auth import RecoveryCodes
+from allauth.mfa.totp.internal.auth import (
+    format_hotp_value,
+    hotp_value,
+    yield_hotp_counters_from_time,
+)
 from allauth_async.mfa.adapter import AsyncDefaultMFAAdapter
 from django.core import mail
 from django.test import TestCase, override_settings
@@ -73,6 +78,28 @@ class UserRegistrationTestCase(TestCase):
 
             res = self.client.post(url, user2_data, content_type="application/json")
             self.assertEqual(res.status_code, 409)
+
+
+class MFAManagementTestCase(TestCase):
+    def test_signed_in_user_can_activate_totp(self):
+        """The frontend has no reauthentication step, so a freshly signed-in
+        user must be able to activate TOTP without one."""
+        user = baker.make("users.User", email="mfa@example.com")
+        user.set_password("hunter222")
+        user.save()
+        res = self.client.post(
+            "/_allauth/browser/v1/auth/login",
+            {"email": "mfa@example.com", "password": "hunter222"},
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+
+        url = "/_allauth/browser/v1/account/authenticators/totp"
+        secret = self.client.get(url).json()["meta"]["secret"]
+        counter = next(yield_hotp_counters_from_time()) + 1  # the current step
+        code = format_hotp_value(hotp_value(secret, counter))
+        res = self.client.post(url, {"code": code}, content_type="application/json")
+        self.assertEqual(res.status_code, 200)
 
 
 class UsersTestCase(GlitchTestCase):
