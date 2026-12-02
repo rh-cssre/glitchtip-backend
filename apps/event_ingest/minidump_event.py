@@ -246,8 +246,8 @@ def minidump_to_event(data: bytes, sentry_meta: dict | None = None) -> dict:
 
     Args:
         data: Raw minidump file bytes (must start with b'MDMP').
-        sentry_meta: Optional metadata from the 'sentry' multipart field
-                     (release, environment, tags, etc.).
+        sentry_meta: Optional event sent alongside the dump (release, tags,
+                     extra, user, contexts, ...).
 
     Returns:
         A dict suitable for validation with WebIngestIssueEvent.
@@ -366,12 +366,10 @@ def minidump_to_event(data: bytes, sentry_meta: dict | None = None) -> dict:
     if debug_images:
         event["debug_meta"] = {"images": debug_images}
 
-    # Merge sentry metadata
-    if sentry_meta.get("release"):
-        event["release"] = sentry_meta["release"]
-    if sentry_meta.get("environment"):
-        event["environment"] = sentry_meta["environment"]
-    if sentry_meta.get("tags"):
-        event["tags"] = sentry_meta["tags"]
-
-    return event
+    # The dump owns the crash fields; the uploader's event fills in the rest.
+    meta_contexts = sentry_meta.get("contexts")
+    if isinstance(meta_contexts, dict):
+        event["contexts"] |= meta_contexts
+    if sentry_meta.get("event_id"):
+        event["event_id"] = sentry_meta["event_id"]
+    return sentry_meta | event

@@ -4,6 +4,7 @@ import uuid
 from dataclasses import asdict
 
 import orjson
+import ormsgpack
 import sentry_sdk
 from asgiref.sync import sync_to_async
 from django.conf import settings
@@ -408,7 +409,8 @@ async def minidump_view(request: EventAuthHttpRequest, project_id: int):
 
     Fields:
         upload_file_minidump: The binary minidump file
-        sentry: Optional JSON with release, environment, tags
+        __sentry-event: Optional msgpack scope event (sentry-native crashpad)
+        sentry: Optional JSON event fields, used when __sentry-event is absent
     """
     if request.method != "POST":
         return JsonResponse({"detail": "Method not allowed"}, status=405)
@@ -455,14 +457,22 @@ async def minidump_view(request: EventAuthHttpRequest, project_id: int):
     if len(minidump_data) < 4 or minidump_data[:4] != MINIDUMP_MAGIC:
         return JsonResponse({"detail": "Invalid minidump file"}, status=400)
 
-    # Parse optional sentry metadata
     sentry_meta = {}
+    # sentry-native's crashpad backend sends its scope as a msgpack event file.
+    scope_file = request.FILES.get("__sentry-event")
+    if scope_file and scope_file.size <= settings.GLITCHTIP_MAX_UNZIPPED_PAYLOAD_SIZE:
+        try:
+            sentry_meta = ormsgpack.unpackb(scope_file.read())
+        except ormsgpack.MsgpackDecodeError:
+            pass
     sentry_raw = request.POST.get("sentry")
-    if sentry_raw:
+    if not sentry_meta and sentry_raw:
         try:
             sentry_meta = orjson.loads(sentry_raw)
         except orjson.JSONDecodeError:
             pass  # Ignore malformed metadata
+    if not isinstance(sentry_meta, dict):
+        sentry_meta = {}
 
     # Parse minidump into event
     try:

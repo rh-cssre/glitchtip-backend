@@ -3,6 +3,7 @@ import random
 import struct
 import uuid
 
+import ormsgpack
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.tasks import task_backends
@@ -213,13 +214,24 @@ class MinidumpToEventTest(TestCase):
 
     def test_sentry_metadata_merged(self):
         data = self._load_fixture()
+        event_id = uuid.uuid4().hex
         event = minidump_to_event(
-            data, {"release": "2.0.0", "environment": "staging", "tags": {"a": "b"}}
+            data,
+            {
+                "event_id": event_id,
+                "release": "2.0.0",
+                "extra": {"k": "v"},
+                "contexts": {"os": {"name": "Ubuntu", "version": "24.04"}},
+                "exception": {"values": [{"type": "FromScope"}]},
+            },
         )
 
+        self.assertEqual(event["event_id"], event_id)
         self.assertEqual(event["release"], "2.0.0")
-        self.assertEqual(event["environment"], "staging")
-        self.assertEqual(event["tags"], {"a": "b"})
+        self.assertEqual(event["extra"], {"k": "v"})
+        self.assertEqual(event["contexts"]["os"]["version"], "24.04")
+        self.assertEqual(event["contexts"]["device"]["arch"], "x86_64")
+        self.assertEqual(event["exception"]["values"][0]["type"], "SIGSEGV")
 
     def test_no_sentry_metadata(self):
         data = self._load_fixture()
@@ -340,6 +352,62 @@ class MinidumpViewTest(EventIngestTestCase):
         self.assertEqual(exc["type"], "SIGSEGV")
         # Release is stored as a FK, not in event.data
         self.assertTrue(Release.objects.filter(version="1.0.0").exists())
+
+    def test_upload_crashpad_scope_event(self):
+        """sentry-native's crashpad upload carries its scope in __sentry-event."""
+        event_id = uuid.uuid4().hex
+        scope = {
+            "event_id": event_id,
+            "release": "native-test@v1",
+            "tags": {"TagTest": "foobar"},
+            "extra": {"ExtraTest": "foobar"},
+        }
+        res = self.client.post(
+            self.url,
+            {
+                "upload_file_minidump": SimpleUploadedFile(
+                    "crash.dmp", self.minidump_data
+                ),
+                "__sentry-event": SimpleUploadedFile(
+                    "__sentry-event", ormsgpack.packb(scope)
+                ),
+            },
+        )
+        self.assertEqual(res.json(), {"id": event_id})
+        task_backends["default"].flush_batches()
+        event = IssueEvent.objects.get()
+        self.assertTrue(Release.objects.filter(version="native-test@v1").exists())
+        self.assertEqual(event.tags["TagTest"], "foobar")
+        self.assertEqual(event.data["extra"], {"ExtraTest": "foobar"})
+
+    def test_unusable_scope_event_is_ignored(self):
+        # name: (scope bytes, size cap)
+        cases = {
+            "malformed": (b"\xc1", 1_000_000),
+            "too deep": (b"\x91" * 100_000, 1_000_000),
+            "not a map": (ormsgpack.packb(["native-test@v1"]), 1_000_000),
+            "oversized": (ormsgpack.packb({"release": "native-test@v1"}), 20),
+        }
+        for name, (scope_bytes, cap) in cases.items():
+            with (
+                self.subTest(name),
+                self.settings(GLITCHTIP_MAX_UNZIPPED_PAYLOAD_SIZE=cap),
+            ):
+                res = self.client.post(
+                    self.url,
+                    {
+                        "upload_file_minidump": SimpleUploadedFile(
+                            "crash.dmp", self.minidump_data
+                        ),
+                        "__sentry-event": SimpleUploadedFile(
+                            "__sentry-event", scope_bytes
+                        ),
+                    },
+                )
+                self.assertEqual(res.status_code, 200)
+        task_backends["default"].flush_batches()
+        self.assertEqual(IssueEvent.objects.count(), len(cases))
+        self.assertFalse(Release.objects.exists())
 
     def test_upload_minidump_gzipped(self):
         """A gzip Content-Encoded multipart upload is decompressed in Rust.
