@@ -8,6 +8,14 @@ monitor URL's credentials -- and the emails and third-party chat webhooks that
 text is written into.
 """
 
+import ssl
+
+from aiohttp.client_exceptions import (
+    ClientConnectorCertificateError,
+    ClientConnectorDNSError,
+    ClientConnectorSSLError,
+)
+from aiohttp.client_reqrep import ConnectionKey
 from django.test import SimpleTestCase
 
 from apps.uptime.constants import FAILURE_ERROR_MAX_LENGTH, MonitorCheckReason
@@ -59,6 +67,56 @@ class SanitizeErrorTests(SimpleTestCase):
 
     def test_message_less_exception_falls_back_to_its_class(self):
         self.assertEqual(sanitize_error(ConnectionResetError()), "ConnectionResetError")
+
+
+class ConnectErrorCauseTests(SimpleTestCase):
+    """aiohttp's "Cannot connect to host ..." wrapper is dropped for its cause."""
+
+    key = ConnectionKey(
+        "a-rather-long-subdomain.example.com", 443, True, True, None, None, None, None
+    )
+
+    def test_certificate_error_keeps_only_the_verify_message(self):
+        cert_error = ssl.SSLCertVerificationError(
+            1,
+            "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: "
+            "Hostname mismatch, certificate is not valid for "
+            "'a-rather-long-subdomain.example.com'. (_ssl.c:1085)",
+        )
+        cert_error.verify_message = (
+            "Hostname mismatch, certificate is not valid for "
+            "'a-rather-long-subdomain.example.com'."
+        )
+        self.assertEqual(
+            sanitize_error(ClientConnectorCertificateError(self.key, cert_error)),
+            cert_error.verify_message,
+        )
+
+    def test_ssl_error_drops_the_source_location(self):
+        ssl_error = ssl.SSLError(
+            1, "[SSL: WRONG_VERSION_NUMBER] wrong version number (_ssl.c:1010)"
+        )
+        self.assertEqual(
+            sanitize_error(ClientConnectorSSLError(self.key, ssl_error)),
+            "[SSL: WRONG_VERSION_NUMBER] wrong version number",
+        )
+
+    def test_dns_error_is_its_strerror(self):
+        self.assertEqual(
+            sanitize_error(
+                ClientConnectorDNSError(
+                    self.key, OSError(-2, "Name or service not known")
+                )
+            ),
+            "Name or service not known",
+        )
+
+    def test_resolver_message_without_strerror_is_kept(self):
+        message = "URL host 'internal.example' resolves to a private/internal address"
+        self.assertEqual(
+            sanitize_error(ClientConnectorDNSError(self.key, OSError(message))),
+            message,
+        )
 
 
 class SetFailureTests(SimpleTestCase):

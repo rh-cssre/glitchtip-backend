@@ -1,3 +1,4 @@
+import html
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -68,9 +69,9 @@ async def _send_uptime_googlechat(recipient, alert: UptimeAlert):
     card = GoogleChatCard().construct_uptime_card(
         title=alert.subject,
         subtitle=alert.monitor.name,
-        # The only transport that does not render "\n": a decoratedText widget
-        # takes limited HTML instead.
-        text=alert.message.replace("\n", "<br>"),
+        # decoratedText renders limited HTML, not "\n"; the reason can quote
+        # a remote server, so it is escaped first.
+        text=html.escape(alert.message).replace("\n", "<br>"),
         url=alert.monitor.get_detail_url(),
     )
     return await send_googlechat_webhook(recipient.url, [card])

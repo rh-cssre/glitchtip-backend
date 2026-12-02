@@ -7,6 +7,7 @@ from ssl import SSLError
 
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import (
+    ClientConnectorCertificateError,
     ClientConnectorError,
     ClientResponseError,
     ServerConnectionError,
@@ -52,6 +53,23 @@ PAYLOAD_LIMIT = 2_000_000  # 2mb
 PAYLOAD_SAVE_LIMIT = 500_000  # pseudo 500kb
 
 _WHITESPACE = re.compile(r"\s+")
+_SSL_SOURCE_LOCATION = re.compile(r"\s*\(_ssl\.c:\d+\)")
+
+
+def _connect_error_cause(error: ClientConnectorError) -> str:
+    """The cause inside aiohttp's "Cannot connect to host ..." wrapper.
+
+    The host is already on the monitor, and the wrapper pushed the cause of a
+    certificate failure past FAILURE_ERROR_MAX_LENGTH.
+    """
+    if isinstance(error, ClientConnectorCertificateError):
+        cause = error.certificate_error
+        text = getattr(cause, "verify_message", None) or str(cause)
+    else:
+        cause = error.os_error
+        # A resolver's OSError(message) has no strerror.
+        text = cause.strerror or str(cause)
+    return _SSL_SOURCE_LOCATION.sub("", text) or type(cause).__name__
 
 
 def sanitize_error(error) -> str | None:
@@ -66,6 +84,8 @@ def sanitize_error(error) -> str | None:
     This bounds what a caller passes; it does not decide what is safe to pass.
     See ``fetch`` for why ``BlockedRedirectError``'s message never is.
     """
+    if isinstance(error, ClientConnectorError):
+        error = _connect_error_cause(error)
     text = str(error) if error is not None else ""
     if isinstance(error, BaseException) and not text.strip():
         # A bare "ConnectionResetError" still says more than nothing.
@@ -212,7 +232,7 @@ async def fetch(session, monitor):
         )
     except SSLError as e:
         # aiohttp's ClientConnectorSSLError/CertificateError land here first;
-        # their message names the monitor's own host and the OpenSSL reason.
+        # sanitize_error keeps only the OpenSSL reason.
         set_failure(monitor, MonitorCheckReason.SSL, error=e)
     except TimeoutError:
         # No facts to record: the timeout that elapsed is the monitor's own.

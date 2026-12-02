@@ -381,6 +381,35 @@ class UptimeTestCase(GlitchTipTestCaseMixin, TransactionTestCase):
             self.assertNotIn("<https://evil.example", text)
 
     @mock.patch("aiohttp.ClientSession")
+    def test_googlechat_webhook_escapes_remote_error_text(self, MockSession):
+        from apps.alerts.tests.test_webhooks import _mock_aiohttp_session
+
+        mock_constructor, mock_post = _mock_aiohttp_session()
+        MockSession.side_effect = mock_constructor
+
+        self.create_user_and_project()
+        check = baker.make(
+            "uptime.MonitorCheck",
+            monitor__monitor_type=MonitorType.GET,
+            monitor__url="https://example.com",
+            monitor__project=self.project,
+            is_up=False,
+            reason=MonitorCheckReason.UNKNOWN,
+            data={"failure": {"error": '<a href="https://evil.example">Sign in</a>'}},
+        )
+        recipient = baker.make(
+            "alerts.AlertRecipient",
+            recipient_type="googlechat",
+            url="https://chat.googleapis.com/v1/spaces/test",
+        )
+        async_to_sync(send_uptime_as_webhook)(recipient, check.pk, True, timezone.now())
+        payload = json.dumps(mock_post.call_args.kwargs["json"])
+        self.assertIn("&lt;a href=", payload)
+        self.assertNotIn("<a href", payload)
+        # Line breaks are the only markup the message carries.
+        self.assertIn("<br>Reason:", payload)
+
+    @mock.patch("aiohttp.ClientSession")
     def test_webhook_masks_monitor_url_credentials(self, MockSession):
         from apps.alerts.tests.test_webhooks import _mock_aiohttp_session
 
