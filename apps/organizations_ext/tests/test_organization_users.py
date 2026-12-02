@@ -185,6 +185,23 @@ class OrganizationUsersTestCase(TestCase):
         await org_user.arefresh_from_db()
         self.assertEqual(org_user.user_id, winner.id)
 
+    async def test_organization_users_accept_invite_as_existing_member(self):
+        # setUp logs in self.user, already a member of self.organization
+        org_user = await OrganizationUser.objects.acreate(
+            organization=self.organization,
+            email="second-address@example.com",
+            role=OrganizationUserRole.MEMBER,
+        )
+        token = InvitationTokenGenerator().make_token(org_user)
+        url = reverse("api:accept_invite", args=[org_user.pk, token])
+
+        res = await self.async_client.post(
+            url, {"acceptInvite": True}, content_type="application/json"
+        )
+        self.assertEqual(res.status_code, 409)
+        await org_user.arefresh_from_db()
+        self.assertIsNone(org_user.user_id)
+
     @override_settings(
         EMAIL_INVITE_THROTTLE_COUNT=1,
         EMAIL_INVITE_REQUIRE_VERIFICATION=True,
