@@ -231,6 +231,39 @@ class DifsAssembleAPITestCase(GlitchTestCase):
         )
         self.assertEqual(response.json(), expected_response)
 
+    async def test_polls_during_an_assembly_queue_nothing(self):
+        for chunk in self.chunks:
+            await baker.amake("files.FileBlob", checksum=chunk)
+        expected_response = {self.checksum: {"state": "created", "missingChunks": []}}
+
+        with patch("apps.difs.api.difs_assemble", aenqueue=AsyncMock()) as task:
+            for _ in range(3):
+                response = await self.async_client.post(
+                    self.url, self.data, content_type="application/json"
+                )
+                self.assertEqual(response.json(), expected_response)
+
+        task.aenqueue.assert_awaited_once()
+
+    async def test_a_failed_enqueue_lets_the_next_poll_queue_it(self):
+        for chunk in self.chunks:
+            await baker.amake("files.FileBlob", checksum=chunk)
+        failing = AsyncMock(side_effect=ConnectionError)
+
+        with (
+            patch("apps.difs.api.difs_assemble", aenqueue=failing),
+            self.assertRaises(ConnectionError),
+        ):
+            await self.async_client.post(
+                self.url, self.data, content_type="application/json"
+            )
+
+        with patch("apps.difs.api.difs_assemble", aenqueue=AsyncMock()) as task:
+            await self.async_client.post(
+                self.url, self.data, content_type="application/json"
+            )
+        task.aenqueue.assert_awaited_once()
+
 
 class DsymsAPIViewTestCase(GlitchTestCase):
     @classmethod
