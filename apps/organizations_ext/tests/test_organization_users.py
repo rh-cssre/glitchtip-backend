@@ -1,10 +1,11 @@
 import json
+from urllib.parse import urlparse
 
 from django.core import mail
 from django.core.cache import cache
 from django.db import transaction
 from django.test import TestCase, override_settings
-from django.urls import reverse
+from django.urls import clear_script_prefix, reverse, set_script_prefix
 from model_bakery import baker
 
 from ..constants import OrganizationUserRole
@@ -107,6 +108,20 @@ class OrganizationUsersTestCase(TestCase):
         res = await self.async_client.delete(url)
         self.assertEqual(res.status_code, 200)
         self.assertEqual(await team.members.acount(), 0)
+
+    async def test_invite_email_link_holds_base_path_once(self):
+        set_script_prefix("/glitchtip/")
+        self.addCleanup(clear_script_prefix)
+        data = {
+            "email": "new@example.com",
+            "orgRole": OrganizationUserRole.MANAGER.label.lower(),
+            "teamRoles": [],
+        }
+        with override_settings(GLITCHTIP_URL=urlparse("https://example.com/glitchtip")):
+            await self.async_client.post(
+                self.members_url, data, content_type="application/json"
+            )
+        self.assertIn("https://example.com/glitchtip/accept/", mail.outbox[0].body)
 
     async def test_organization_users_create_and_accept_invite(self):
         data = {

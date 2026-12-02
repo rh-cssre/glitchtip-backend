@@ -10,7 +10,12 @@ def get_random_string(length=16):
     return result_str
 
 
-def absolute_url(path: str) -> str:
-    """Prefix a path from reverse(), which already holds BASE_PATH, with GLITCHTIP_URL's origin."""
+def glitchtip_origin() -> str:
+    """GLITCHTIP_URL without its path, which holds BASE_PATH."""
     url = settings.GLITCHTIP_URL
-    return f"{url.scheme}://{url.netloc}{path}"
+    return f"{url.scheme}://{url.netloc}"
+
+
+def absolute_url(path: str) -> str:
+    """Prefix a path that already holds BASE_PATH, such as one from reverse() or the request, with GLITCHTIP_URL's origin."""
+    return glitchtip_origin() + path

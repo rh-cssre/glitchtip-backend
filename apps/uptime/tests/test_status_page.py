@@ -1,4 +1,7 @@
-from django.urls import reverse
+from urllib.parse import urlparse
+
+from django.test import override_settings
+from django.urls import clear_script_prefix, reverse, set_script_prefix
 from model_bakery import baker
 
 from glitchtip.test_utils.test_case import GlitchTestCase
@@ -103,6 +106,33 @@ class StatusPageTestCase(GlitchTestCase):
         self.assertEqual(serialized_monitor["projectName"], "Prod")
         # Heartbeat monitors expose an endpoint URL built from the organization.
         self.assertIn(self.organization.slug, serialized_monitor["heartbeatEndpoint"])
+
+    async def test_heartbeat_endpoint_holds_base_path_once(self):
+        status_page = await baker.amake(
+            "uptime.StatusPage", organization=self.organization
+        )
+        monitor = await baker.amake(
+            "uptime.Monitor",
+            organization=self.organization,
+            monitor_type=MonitorType.HEARTBEAT,
+        )
+        await status_page.monitors.aadd(monitor)
+        url = reverse("api:list_status_pages", args=(self.organization.slug,))
+        set_script_prefix("/glitchtip/")
+        self.addCleanup(clear_script_prefix)
+        path = reverse(
+            "api:heartbeat_check",
+            kwargs={
+                "organization_slug": self.organization.slug,
+                "endpoint_id": monitor.endpoint_id,
+            },
+        )
+        with override_settings(GLITCHTIP_URL=urlparse("https://example.com/glitchtip")):
+            res = await self.async_client.get(url)
+        self.assertEqual(
+            res.json()[0]["monitors"][0]["heartbeatEndpoint"],
+            "https://example.com" + path,
+        )
 
     async def test_status_page_api_shared_monitor_checks_not_duplicated(self):
         """A monitor shared across status pages must not have doubled checks.
