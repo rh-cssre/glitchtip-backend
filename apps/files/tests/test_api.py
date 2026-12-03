@@ -75,6 +75,7 @@ class ChunkUploadAPITestCase(GlitchTipTestCaseMixin, TestCase):
         set_script_prefix("/glitchtip/")
         self.addCleanup(clear_script_prefix)
         with override_settings(
+            FORCE_SCRIPT_NAME="/glitchtip",
             GLITCHTIP_CHUNK_UPLOAD_USE_RELATIVE_URL=False,
             GLITCHTIP_URL=urlparse("https://example.com/glitchtip"),
         ):

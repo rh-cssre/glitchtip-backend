@@ -112,19 +112,32 @@ class OrganizationUsersTestCase(TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(await team.members.acount(), 0)
 
-    async def test_invite_email_link_holds_base_path_once(self):
-        set_script_prefix("/glitchtip/")
+    async def test_invite_email_urls_hold_base_path_once(self):
+        """A worker renders the email with the default "/" script prefix, a request with BASE_PATH's."""
         self.addCleanup(clear_script_prefix)
-        data = {
-            "email": "new@example.com",
-            "orgRole": OrganizationUserRole.MANAGER.label.lower(),
-            "teamRoles": [],
-        }
-        with override_settings(GLITCHTIP_URL=urlparse("https://example.com/glitchtip")):
-            await self.async_client.post(
-                self.members_url, data, content_type="application/json"
-            )
-        self.assertIn("https://example.com/glitchtip/accept/", mail.outbox[0].body)
+        for script_prefix in ("/", "/glitchtip/"):
+            with self.subTest(script_prefix=script_prefix):
+                set_script_prefix(script_prefix)
+                mail.outbox = []
+                data = {
+                    "email": f"new{len(script_prefix)}@example.com",
+                    "orgRole": OrganizationUserRole.MANAGER.label.lower(),
+                    "teamRoles": [],
+                }
+                with override_settings(
+                    FORCE_SCRIPT_NAME="/glitchtip",
+                    GLITCHTIP_URL=urlparse("https://example.com/glitchtip"),
+                ):
+                    await self.async_client.post(
+                        self.members_url, data, content_type="application/json"
+                    )
+                email = mail.outbox[0]
+                html = email.alternatives[0].content
+                self.assertIn("https://example.com/glitchtip/accept/", email.body)
+                self.assertIn('href="https://example.com/glitchtip/accept/', html)
+                self.assertIn(
+                    'src="https://example.com/glitchtip/static/images/logo.png"', html
+                )
 
     async def test_organization_users_create_and_accept_invite(self):
         data = {

@@ -4,5 +4,5 @@
 
 Follow this link to create your user account.
 
-{% get_origin %}{% url "invitations_register" user.pk token %}
+{% url "invitations_register" user.pk token as link %}{{ link|absolute_url }}
 Visit GlitchTip's homepage at {% get_domain %} if you want to learn more first.

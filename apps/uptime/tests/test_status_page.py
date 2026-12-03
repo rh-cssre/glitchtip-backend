@@ -127,7 +127,10 @@ class StatusPageTestCase(GlitchTestCase):
                 "endpoint_id": monitor.endpoint_id,
             },
         )
-        with override_settings(GLITCHTIP_URL=urlparse("https://example.com/glitchtip")):
+        with override_settings(
+            FORCE_SCRIPT_NAME="/glitchtip",
+            GLITCHTIP_URL=urlparse("https://example.com/glitchtip"),
+        ):
             res = await self.async_client.get(url)
         self.assertEqual(
             res.json()[0]["monitors"][0]["heartbeatEndpoint"],
