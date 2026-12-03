@@ -1,1 +1,1 @@
-GlitchTip: {{ object.monitor }} {{ status_msg }}
+{% autoescape off %}GlitchTip: {{ object.monitor }} {{ status_msg }}{% endautoescape %}

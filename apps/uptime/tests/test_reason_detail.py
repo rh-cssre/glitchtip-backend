@@ -16,12 +16,16 @@ from aiohttp.client_exceptions import (
     ClientConnectorSSLError,
 )
 from aiohttp.client_reqrep import ConnectionKey
+from django.core import mail
 from django.test import SimpleTestCase
+from model_bakery import baker
 
 from apps.uptime.constants import FAILURE_ERROR_MAX_LENGTH, MonitorCheckReason
+from apps.uptime.email import MonitorEmail
 from apps.uptime.models import Monitor, MonitorCheck, MonitorType
 from apps.uptime.reasons import FailureFacts, describe_failure
 from apps.uptime.utils import sanitize_error, set_failure
+from glitchtip.test_utils.test_case import GlitchTestCase
 
 
 class SanitizeErrorTests(SimpleTestCase):
@@ -305,3 +309,30 @@ class ReasonTextTests(SimpleTestCase):
         check = self.check(reason=MonitorCheckReason.SSL, data=None)
         self.assertIsNone(check.get_reason_detail())
         self.assertEqual(check.get_reason_text(), "SSL error")
+
+
+class MonitorEmailTextTests(GlitchTestCase):
+    def test_plain_text_part_is_not_html_escaped(self):
+        self.create_user()
+        monitor = baker.make(
+            "uptime.Monitor",
+            organization=self.organization,
+            project=self.project,
+            name="Shop & Cart",
+            url="https://example.com/",
+            expected_body='"OK" & <ready>',
+        )
+        check = baker.make(
+            "uptime.MonitorCheck",
+            monitor=monitor,
+            organization=self.organization,
+            is_up=False,
+            reason=MonitorCheckReason.BODY,
+        )
+        MonitorEmail(pk=(check.id, self.organization.id)).send_email("a@example.com")
+
+        message = mail.outbox[0]
+        self.assertIn('Expected text ""OK" & <ready>" was not found', message.body)
+        self.assertIn("Shop & Cart", message.subject)
+        # The HTML part still escapes it.
+        self.assertIn("&quot;OK&quot; &amp; &lt;ready&gt;", message.alternatives[0][0])

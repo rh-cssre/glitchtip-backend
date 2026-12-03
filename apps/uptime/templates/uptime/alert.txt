@@ -1,4 +1,4 @@
-GlitchTip Alert
+{% autoescape off %}GlitchTip Alert
 
 {{ monitor_name }} {{ status_msg }}
 {% if monitor_url %}
@@ -9,4 +9,4 @@ View at GlitchTip:
 {{ monitor_link }}
 
 Visit the page below to change your notification settings
-{{ project_notification_settings_link }}
+{{ project_notification_settings_link }}{% endautoescape %}
