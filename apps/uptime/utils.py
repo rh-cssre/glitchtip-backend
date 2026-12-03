@@ -18,6 +18,7 @@ from django.utils import timezone
 from glitchtip.partition_manager import UUID7Helper
 from glitchtip.ssrf_protection import (
     BlockedRedirectError,
+    UnresolvableHostError,
     request_with_validated_redirects,
     resolve_validated_ip,
     safe_session,
@@ -237,6 +238,15 @@ async def fetch(session, monitor):
     except TimeoutError:
         # No facts to record: the timeout that elapsed is the monitor's own.
         set_failure(monitor, MonitorCheckReason.TIMEOUT)
+    except UnresolvableHostError as e:
+        # Only PORT checks resolve through resolve_validated_ip; an HTTP check's
+        # failed lookup arrives as a ClientConnectorError with the same text.
+        cause = e.__cause__
+        set_failure(
+            monitor,
+            MonitorCheckReason.NETWORK,
+            error=getattr(cause, "strerror", None) or cause,
+        )
     except BlockedRedirectError:
         logger.warning(
             "Monitor %s blocked: target (or redirect/DNS) is a private/reserved IP",

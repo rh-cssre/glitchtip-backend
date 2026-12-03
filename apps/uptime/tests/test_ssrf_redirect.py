@@ -4,6 +4,7 @@ A monitor whose (validated, public) URL redirects to an internal address must
 report the check as failed and must never dial the internal target.
 """
 
+import socket
 from unittest import mock
 
 from asgiref.sync import async_to_sync
@@ -102,3 +103,15 @@ class PortMonitorSSRFTests(SimpleTestCase):
         self.assertFalse(result["is_up"])
         self.assertEqual(result["reason"], MonitorCheckReason.NETWORK)
         self.assertEqual(result["failure"], {"blocked": True})
+
+    def test_port_check_unresolvable_host_is_not_reported_blocked(self):
+        monitor = _monitor("nonexistent.example:443")
+        monitor["monitor_type"] = MonitorType.PORT
+
+        async def nxdomain(*_, **__):
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+        with mock.patch("asyncio.BaseEventLoop.getaddrinfo", nxdomain, create=True):
+            result = async_to_sync(fetch)(object(), monitor)
+        self.assertEqual(result["reason"], MonitorCheckReason.NETWORK)
+        self.assertEqual(result["failure"], {"error": "Name or service not known"})

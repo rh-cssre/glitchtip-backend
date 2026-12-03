@@ -54,6 +54,10 @@ class BlockedRedirectError(aiohttp.ClientError):
     """Raised when an outbound request is steered at a blocked/internal target."""
 
 
+class UnresolvableHostError(BlockedRedirectError):
+    """The host did not resolve at all; the resolver's error is ``__cause__``."""
+
+
 def _address_blocked(ip_str: str) -> bool:
     try:
         return is_ip_blocked(ip_str)
@@ -69,8 +73,8 @@ async def resolve_validated_ip(host: str, allow_private: bool = False) -> str:
     For non-aiohttp connects (raw TCP, e.g. uptime PORT checks) that would
     otherwise re-resolve DNS at connect time and reopen the rebinding window.
     Pin the returned literal IP as the connect target so validation and connect
-    see the same address. Raises BlockedRedirectError if the host cannot be
-    resolved or resolves only to blocked addresses.
+    see the same address. Raises UnresolvableHostError if the host cannot be
+    resolved, BlockedRedirectError if it resolves only to blocked addresses.
     """
     if is_ip_literal(host):
         if allow_private or not _address_blocked(host):
@@ -80,7 +84,7 @@ async def resolve_validated_ip(host: str, allow_private: bool = False) -> str:
     try:
         infos = await asyncio.get_event_loop().getaddrinfo(host, None)
     except OSError as exc:
-        raise BlockedRedirectError(f"cannot resolve host: {host}") from exc
+        raise UnresolvableHostError(f"cannot resolve host: {host}") from exc
 
     for info in infos:
         ip = info[4][0]
