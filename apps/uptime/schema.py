@@ -14,6 +14,7 @@ from pydantic import ConfigDict, model_validator
 
 from glitchtip.schema import CamelSchema
 from glitchtip.url_validation import is_ip_blocked
+from glitchtip.utils import absolute_url
 
 from .constants import HTTP_MONITOR_TYPES, MonitorType
 from .models import Monitor, MonitorCheck, StatusPage
@@ -168,12 +169,14 @@ class MonitorSchema(CamelSchema, ModelSchema):
     @staticmethod
     def resolve_heartbeat_endpoint(obj):
         if obj.endpoint_id:
-            return settings.GLITCHTIP_URL.geturl() + reverse(
-                "api:heartbeat_check",
-                kwargs={
-                    "organization_slug": obj.organization.slug,
-                    "endpoint_id": obj.endpoint_id,
-                },
+            return absolute_url(
+                reverse(
+                    "api:heartbeat_check",
+                    kwargs={
+                        "organization_slug": obj.organization.slug,
+                        "endpoint_id": obj.endpoint_id,
+                    },
+                )
             )
 
     @staticmethod

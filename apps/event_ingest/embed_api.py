@@ -2,7 +2,6 @@ import json
 from datetime import timedelta
 from urllib.parse import urlparse
 
-from django.conf import settings
 from django.db import IntegrityError
 from django.http import HttpRequest, HttpResponse
 from django.template.loader import render_to_string
@@ -15,6 +14,7 @@ from apps.issue_events.models import IssueEvent
 from apps.projects.models import Project
 from glitchtip.partition_manager import UUID7Helper
 from glitchtip.schema import CamelSchema
+from glitchtip.utils import absolute_url
 
 from .forms import UserReportForm
 
@@ -117,7 +117,7 @@ async def get_embed_error_page(request: HttpRequest, data: Query[EmbedGetSchema]
         },
     )
 
-    url = settings.GLITCHTIP_URL.geturl() + request.get_full_path()
+    url = absolute_url(request.get_full_path())
 
     context = {
         "endpoint": mark_safe("*/" + json.dumps(url) + ";/*"),

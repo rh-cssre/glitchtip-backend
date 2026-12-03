@@ -22,6 +22,7 @@ from apps.organizations_ext.models import Organization
 from glitchtip.api.authentication import AuthHttpRequest
 from glitchtip.api.decorators import optional_slash
 from glitchtip.api.permissions import OrgScopedHttpRequest, org_scoped
+from glitchtip.utils import absolute_url
 
 from .assemble import (
     AssembleTask,
@@ -121,9 +122,7 @@ async def get_chunk_upload_info(request: AuthHttpRequest, organization_id_or_slu
     """Get server settings for chunk file upload"""
     path = reverse("api:get_chunk_upload_info", args=[organization_id_or_slug])
     url = (
-        path
-        if settings.GLITCHTIP_CHUNK_UPLOAD_USE_RELATIVE_URL
-        else settings.GLITCHTIP_URL.geturl() + path
+        path if settings.GLITCHTIP_CHUNK_UPLOAD_USE_RELATIVE_URL else absolute_url(path)
     )
     return {
         "url": url,
