@@ -55,6 +55,9 @@ from .utils import serialize_for_vtasks
 logger = logging.getLogger(__name__)
 
 MINIDUMP_MAGIC = b"MDMP"
+# A real scope event is a few KB. Decoded msgpack is far larger than its bytes,
+# so it gets a cap of its own rather than the ingest payload limit.
+MAX_SCOPE_EVENT_SIZE = 256 * 1024
 
 
 def handle_supported_payload_error(
@@ -460,7 +463,7 @@ async def minidump_view(request: EventAuthHttpRequest, project_id: int):
     sentry_meta = {}
     # sentry-native's crashpad backend sends its scope as a msgpack event file.
     scope_file = request.FILES.get("__sentry-event")
-    if scope_file and scope_file.size <= settings.GLITCHTIP_MAX_UNZIPPED_PAYLOAD_SIZE:
+    if scope_file and scope_file.size <= MAX_SCOPE_EVENT_SIZE:
         try:
             sentry_meta = ormsgpack.unpackb(scope_file.read())
         except ormsgpack.MsgpackDecodeError:

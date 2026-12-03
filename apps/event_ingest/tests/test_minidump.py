@@ -381,18 +381,16 @@ class MinidumpViewTest(EventIngestTestCase):
         self.assertEqual(event.data["extra"], {"ExtraTest": "foobar"})
 
     def test_unusable_scope_event_is_ignored(self):
-        # name: (scope bytes, size cap)
         cases = {
-            "malformed": (b"\xc1", 1_000_000),
-            "too deep": (b"\x91" * 100_000, 1_000_000),
-            "not a map": (ormsgpack.packb(["native-test@v1"]), 1_000_000),
-            "oversized": (ormsgpack.packb({"release": "native-test@v1"}), 20),
+            "malformed": b"\xc1",
+            "too deep": b"\x91" * 100_000,
+            "not a map": ormsgpack.packb(["native-test@v1"]),
+            "oversized": ormsgpack.packb(
+                {"release": "native-test@v1", "extra": {"pad": "x" * 300_000}}
+            ),
         }
-        for name, (scope_bytes, cap) in cases.items():
-            with (
-                self.subTest(name),
-                self.settings(GLITCHTIP_MAX_UNZIPPED_PAYLOAD_SIZE=cap),
-            ):
+        for name, scope_bytes in cases.items():
+            with self.subTest(name):
                 res = self.client.post(
                     self.url,
                     {
