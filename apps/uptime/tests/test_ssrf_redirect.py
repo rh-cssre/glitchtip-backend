@@ -4,6 +4,7 @@ A monitor whose (validated, public) URL redirects to an internal address must
 report the check as failed and must never dial the internal target.
 """
 
+import socket
 from unittest import mock
 
 from asgiref.sync import async_to_sync
@@ -11,6 +12,7 @@ from django.test import SimpleTestCase
 
 from apps.uptime.constants import MonitorCheckReason, MonitorType
 from apps.uptime.utils import fetch
+from glitchtip.ssrf_protection import MAX_REDIRECTS
 from glitchtip.test_utils.dns import resolves_to
 
 
@@ -69,6 +71,10 @@ class UptimeRedirectSSRFTests(SimpleTestCase):
         self.assertEqual(result["reason"], MonitorCheckReason.NETWORK)
         # Only the public entry was dialed; the metadata IP never was.
         self.assertEqual(session.requested, ["http://public.example/"])
+        # A flag, not the exception's message: the text built from it is
+        # surfaced in emails and POSTed to third-party webhooks, and
+        # BlockedRedirectError names the internal address that was refused.
+        self.assertEqual(result["failure"], {"blocked": True})
 
     def test_normal_redirect_to_public_is_followed(self):
         session = FakeSession(
@@ -84,6 +90,15 @@ class UptimeRedirectSSRFTests(SimpleTestCase):
             session.requested, ["http://start.example/", "http://final.example/"]
         )
 
+    def test_redirect_loop_is_not_reported_blocked(self):
+        session = FakeSession(
+            [FakeResponse(302, {"Location": "/again"})] * (MAX_REDIRECTS + 1)
+        )
+        with resolves_to():
+            result = async_to_sync(fetch)(session, _monitor("http://loop.example/"))
+        self.assertEqual(result["reason"], MonitorCheckReason.NETWORK)
+        self.assertEqual(result["failure"], {"redirects": MAX_REDIRECTS})
+
 
 class PortMonitorSSRFTests(SimpleTestCase):
     def test_port_check_to_internal_literal_never_connects(self):
@@ -97,3 +112,16 @@ class PortMonitorSSRFTests(SimpleTestCase):
             result = async_to_sync(fetch)(object(), monitor)
         self.assertFalse(result["is_up"])
         self.assertEqual(result["reason"], MonitorCheckReason.NETWORK)
+        self.assertEqual(result["failure"], {"blocked": True})
+
+    def test_port_check_unresolvable_host_is_not_reported_blocked(self):
+        monitor = _monitor("nonexistent.example:443")
+        monitor["monitor_type"] = MonitorType.PORT
+
+        async def nxdomain(*_, **__):
+            raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+        with mock.patch("asyncio.BaseEventLoop.getaddrinfo", nxdomain, create=True):
+            result = async_to_sync(fetch)(object(), monitor)
+        self.assertEqual(result["reason"], MonitorCheckReason.NETWORK)
+        self.assertEqual(result["failure"], {"error": "Name or service not known"})
