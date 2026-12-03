@@ -14,13 +14,14 @@ import json
 import re
 from typing import Any, NamedTuple
 
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 
 from .constants import (
     EXPECTED_BODY_SNIPPET_LENGTH,
     FAILURE_BLOCKED_KEY,
     FAILURE_ERROR_KEY,
     FAILURE_ERROR_MAX_LENGTH,
+    FAILURE_REDIRECTS_KEY,
     FAILURE_STATUS_KEY,
     MonitorCheckReason,
     MonitorType,
@@ -40,6 +41,7 @@ class FailureFacts(NamedTuple):
     status: int | None = None
     error: str | None = None
     blocked: bool = False
+    redirects: int | None = None
 
     @classmethod
     def from_data(cls, value: Any) -> "FailureFacts":
@@ -57,10 +59,7 @@ class FailureFacts(NamedTuple):
                 return cls()
         if not isinstance(value, dict):
             return cls()
-        try:
-            status = int(value.get(FAILURE_STATUS_KEY))
-        except (TypeError, ValueError):
-            status = None
+        status = _int_or_none(value.get(FAILURE_STATUS_KEY))
         error = value.get(FAILURE_ERROR_KEY)
         if isinstance(error, str) and error:
             # Re-bounded on read: a future writer could put anything of any
@@ -69,7 +68,19 @@ class FailureFacts(NamedTuple):
         else:
             error = None
         blocked = value.get(FAILURE_BLOCKED_KEY)
-        return cls(status=status, error=error, blocked=blocked in (True, "true"))
+        return cls(
+            status=status,
+            error=error,
+            blocked=blocked in (True, "true"),
+            redirects=_int_or_none(value.get(FAILURE_REDIRECTS_KEY)),
+        )
+
+
+def _int_or_none(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def describe_failure(
@@ -117,6 +128,12 @@ def describe_failure(
             return gettext("No response within %(seconds)s seconds") % {
                 "seconds": monitor.int_timeout
             }
+        case MonitorCheckReason.NETWORK if facts.redirects:
+            return ngettext(
+                "Gave up after %(count)s redirect",
+                "Gave up after %(count)s redirects",
+                facts.redirects,
+            ) % {"count": facts.redirects}
         case MonitorCheckReason.NETWORK if facts.blocked:
             return gettext(
                 "Blocked: the target, a redirect, or its DNS result is a "

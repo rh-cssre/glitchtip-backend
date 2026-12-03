@@ -186,6 +186,12 @@ class DescribeFailureTests(SimpleTestCase):
             "No response within 20 seconds",
         )
 
+    def test_redirect_loop_reports_the_redirects_followed(self):
+        self.assertEqual(
+            self.describe(MonitorCheckReason.NETWORK, redirects=8),
+            "Gave up after 8 redirects",
+        )
+
     def test_heartbeat_miss_reports_the_interval(self):
         self.monitor.monitor_type = MonitorType.HEARTBEAT
         self.assertEqual(
@@ -227,8 +233,11 @@ class DescribeFailureTests(SimpleTestCase):
 
 class FailureFactsTests(SimpleTestCase):
     def test_values_are_coerced_from_whatever_json_held(self):
-        facts = FailureFacts.from_data({"status": "503", "blocked": "true"})
+        facts = FailureFacts.from_data(
+            {"status": "503", "blocked": "true", "redirects": "8"}
+        )
         self.assertEqual(facts.status, 503)
+        self.assertEqual(facts.redirects, 8)
         self.assertTrue(facts.blocked)
 
     def test_undecoded_json_is_accepted(self):

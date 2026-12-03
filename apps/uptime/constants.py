@@ -54,6 +54,9 @@ FAILURE_ERROR_KEY = "error"
 # flag rather than the exception's message, which names that address.
 FAILURE_BLOCKED_KEY = "blocked"
 
+# How many redirects were followed before giving up on the chain.
+FAILURE_REDIRECTS_KEY = "redirects"
+
 # Bounded because the message is rendered into notification emails and POSTed
 # to third-party chat webhooks. 200 chars fits one line in every transport and
 # holds the longest realistic aiohttp/OpenSSL message.

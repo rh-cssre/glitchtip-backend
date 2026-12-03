@@ -17,7 +17,9 @@ from django.utils import timezone
 
 from glitchtip.partition_manager import UUID7Helper
 from glitchtip.ssrf_protection import (
+    MAX_REDIRECTS,
     BlockedRedirectError,
+    TooManyRedirectsError,
     UnresolvableHostError,
     request_with_validated_redirects,
     resolve_validated_ip,
@@ -29,6 +31,7 @@ from .constants import (
     FAILURE_ERROR_KEY,
     FAILURE_ERROR_MAX_LENGTH,
     FAILURE_KEY,
+    FAILURE_REDIRECTS_KEY,
     FAILURE_STATUS_KEY,
     MonitorCheckReason,
     MonitorType,
@@ -110,6 +113,7 @@ def set_failure(
     status: int | None = None,
     error=None,
     blocked: bool = False,
+    redirects: int | None = None,
 ) -> None:
     """Record a failed probe, and what was observed, on the monitor dict.
 
@@ -127,6 +131,8 @@ def set_failure(
         facts[FAILURE_STATUS_KEY] = status
     if blocked:
         facts[FAILURE_BLOCKED_KEY] = True
+    if redirects is not None:
+        facts[FAILURE_REDIRECTS_KEY] = redirects
     if error is not None and (message := sanitize_error(error)):
         facts[FAILURE_ERROR_KEY] = message
     if facts:
@@ -247,6 +253,8 @@ async def fetch(session, monitor):
             MonitorCheckReason.NETWORK,
             error=getattr(cause, "strerror", None) or cause,
         )
+    except TooManyRedirectsError:
+        set_failure(monitor, MonitorCheckReason.NETWORK, redirects=MAX_REDIRECTS)
     except BlockedRedirectError:
         logger.warning(
             "Monitor %s blocked: target (or redirect/DNS) is a private/reserved IP",

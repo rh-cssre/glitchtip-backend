@@ -12,6 +12,7 @@ from django.test import SimpleTestCase
 
 from apps.uptime.constants import MonitorCheckReason, MonitorType
 from apps.uptime.utils import fetch
+from glitchtip.ssrf_protection import MAX_REDIRECTS
 from glitchtip.test_utils.dns import resolves_to
 
 
@@ -88,6 +89,15 @@ class UptimeRedirectSSRFTests(SimpleTestCase):
         self.assertEqual(
             session.requested, ["http://start.example/", "http://final.example/"]
         )
+
+    def test_redirect_loop_is_not_reported_blocked(self):
+        session = FakeSession(
+            [FakeResponse(302, {"Location": "/again"})] * (MAX_REDIRECTS + 1)
+        )
+        with resolves_to():
+            result = async_to_sync(fetch)(session, _monitor("http://loop.example/"))
+        self.assertEqual(result["reason"], MonitorCheckReason.NETWORK)
+        self.assertEqual(result["failure"], {"redirects": MAX_REDIRECTS})
 
 
 class PortMonitorSSRFTests(SimpleTestCase):

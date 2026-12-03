@@ -58,6 +58,10 @@ class UnresolvableHostError(BlockedRedirectError):
     """The host did not resolve at all; the resolver's error is ``__cause__``."""
 
 
+class TooManyRedirectsError(BlockedRedirectError):
+    """The redirect chain ran past ``MAX_REDIRECTS`` without a final response."""
+
+
 def _address_blocked(ip_str: str) -> bool:
     try:
         return is_ip_blocked(ip_str)
@@ -246,4 +250,4 @@ async def request_with_validated_redirects(
                     method = "GET"
                 continue
             return response
-        raise BlockedRedirectError(f"too many redirects following {url}")
+        raise TooManyRedirectsError(f"too many redirects following {url}")
