@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -936,16 +936,16 @@ wheels = [
 
 [[package]]
 name = "django-allauth-async"
-version = "65.19.1.1"
+version = "65.23.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "asgiref" },
     { name = "django" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/72/55/9525dc572fe5fd0d96a6a4ab5dd10725100f1fc4084659857434aeeddf44/django_allauth_async-65.19.1.1.tar.gz", hash = "sha256:9f839d9afe949907722834faee31fbe580747c33f2ded0a0d499b11de586c9c4", size = 2415515, upload-time = "2026-08-17T18:12:34.761Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/02/7f/1682dce52157ad82ecef31108dd0fcbf76ba6add1be57609b040f8c52f2e/django_allauth_async-65.23.0.1.tar.gz", hash = "sha256:1106146ff13a83b5fac53132d69e50b4d134041ef15379122c685859c255d8bc", size = 2502967, upload-time = "2026-12-02T18:04:14.869Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f0/75/6b0b6a05ade135113d404f2242e119e94931a023acf86099e70cb51b3ba4/django_allauth_async-65.19.1.1-py3-none-any.whl", hash = "sha256:bc34ccae3fc5b7905036a2581670492a79520c9c1714d3962dd546818fe68a36", size = 2287683, upload-time = "2026-08-17T18:12:33.346Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/a6/f482886053233ec74cf8f4b5ffb5e482fac853a27c7812054c4e968cf317/django_allauth_async-65.23.0.1-py3-none-any.whl", hash = "sha256:744a0d979e78729e97faa85e77296a94e80405a343758dd8ee07f8f17c24949b", size = 2352297, upload-time = "2026-12-02T18:04:13.507Z" },
 ]
 
 [package.optional-dependencies]
@@ -1508,7 +1508,7 @@ requires-dist = [
     { name = "arro3-io", specifier = "~=0.8" },
     { name = "boto3", specifier = "~=1.34" },
     { name = "django", specifier = ">=6.1,<6.2" },
-    { name = "django-allauth-async", extras = ["mfa", "socialaccount"], specifier = "==65.19.1.1" },
+    { name = "django-allauth-async", extras = ["mfa", "socialaccount"], specifier = "==65.23.0.1" },
     { name = "django-anymail", specifier = "~=15.0" },
     { name = "django-async-backend", specifier = ">=6.1,<6.2" },
     { name = "django-cors-headers", specifier = "~=4.0" },
@@ -2406,14 +2406,14 @@ wheels = [
 
 [[package]]
 name = "model-bakery-async"
-version = "1.23.6"
+version = "1.25.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/08/77/2cdb5efe773a5f1d3fd80fcf7eee7d3e3c8ee3ec1909420d6f6dc2d047fc/model_bakery_async-1.23.6.tar.gz", hash = "sha256:cdd36f93fce1be0682ec49cef2b3fa7f2d79fbaa129817a1463dbfccd8533f85", size = 31073, upload-time = "2026-06-22T18:03:21.92Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/00/28/2a135e8d5e5a5a597720e17b5372928eecb6c7855bd650f7222d88763e09/model_bakery_async-1.25.0.1.tar.gz", hash = "sha256:b1f99fd57f21f1fbc75859a113aa1e2507eb4a09971d4340fbad09ad0e399e6b", size = 34436, upload-time = "2026-12-02T18:01:22.317Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2b/36/171f1ecd24bca93691d892f8af6ec99a90509365214c81a19cc1a22dfdea/model_bakery_async-1.23.6-py3-none-any.whl", hash = "sha256:e6bcc4410648c55eb0d16c12e3ed9794345010bb2d892a34eebb1b002a8594a6", size = 33395, upload-time = "2026-06-22T18:03:20.992Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/37/50e853924bc0f9ce152ec1c8e1c471b3a0f43d500507539c4ab3bc95fc91/model_bakery_async-1.25.0.1-py3-none-any.whl", hash = "sha256:7ef7c307c80f7076379212229300799cf56bb0283c6df067f38caaf111dce4b4", size = 35632, upload-time = "2026-12-02T18:01:21.328Z" },
 ]
 
 [[package]]
@@ -2619,11 +2619,11 @@ wheels = [
 
 [[package]]
 name = "oauthlib"
-version = "3.3.1"
+version = "4.0.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/0b/5f/19930f824ffeb0ad4372da4812c50edbd1434f678c90c2733e1188edfc63/oauthlib-3.3.1.tar.gz", hash = "sha256:0f0f8aa759826a193cf66c12ea1af1637f87b9b4622d46e866952bb022e538c9", size = 185918, upload-time = "2025-06-19T22:48:08.269Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/17/2bb072de0b990303c985f26869fd47bb179024a051f47e7f9d208eb92f8e/oauthlib-4.0.1.tar.gz", hash = "sha256:3d73febdb6faa00f277c81fb04be7b7586fb96fc3b7f0b9c772dada69a25ede7", size = 191219, upload-time = "2026-10-31T09:52:58.008Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/be/9c/92789c596b8df838baa98fa71844d84283302f7604ed565dafe5a6b5041a/oauthlib-3.3.1-py3-none-any.whl", hash = "sha256:88119c938d2b8fb88561af5f6ee0eec8cc8d552b7bb1f712743136eb7523b7a1", size = 160065, upload-time = "2025-06-19T22:48:06.508Z" },
+    { url = "https://files.pythonhosted.org/packages/df/ef/3b8adde1b32a6f540758bff734d3442c621734c83708e5f02b0ba2f43b84/oauthlib-4.0.1-py3-none-any.whl", hash = "sha256:498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61", size = 161934, upload-time = "2026-10-31T09:52:56.206Z" },
 ]
 
 [[package]]

@@ -1473,7 +1473,6 @@ ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 # confirmations that can't be delivered. With email configured, keep allauth's
 # default "optional" behavior (login allowed, confirmation sent in background).
 ACCOUNT_EMAIL_VERIFICATION = "optional" if EMAIL_ENABLED else "none"
-ACCOUNT_REAUTHENTICATION_TIMEOUT = SESSION_COOKIE_AGE  # Disabled for now
 # Absolute, so emailed links and redirects keep BASE_PATH and the public host.
 _FRONTEND_URL = GLITCHTIP_URL.geturl().rstrip("/")
 LOGIN_REDIRECT_URL = f"{_FRONTEND_URL}/"
@@ -1496,6 +1495,9 @@ MFA_TOTP_ISSUER = GLITCHTIP_URL.hostname
 MFA_TOTP_TOLERANCE = 1
 MFA_SUPPORTED_TYPES = ["totp", "webauthn", "recovery_codes"]
 MFA_PASSKEY_LOGIN_ENABLED = True
+# The frontend has no reauthentication step, so managing MFA would answer
+# 401 to a freshly signed-in user. Re-enable once the UI can reauthenticate.
+MFA_REAUTHENTICATION_REQUIRED = False
 MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = DEBUG
 SOCIALACCOUNT_ADAPTER = "glitchtip.adapters.CustomSocialAccountAdapter"
 INVITATION_BACKEND = "apps.organizations_ext.invitation_backend.InvitationBackend"
