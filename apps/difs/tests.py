@@ -1411,6 +1411,69 @@ class NativeSymbolicationTestCase(GlitchTestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result.score, 0)
 
+    def test_frames_of_another_image_are_left_to_its_debug_file(self):
+        """A debug file resolves only the frames whose image_addr is its own
+        image's: an offset into another image would hit an unrelated symbol."""
+        symbol = MagicMock()
+        symbol.symbol = "AppKit.render"
+        symbol.full_path = "/src/render.swift"
+        symbol.line = 7
+        symbol.lang = "swift"
+
+        mock_sym_cache = MagicMock()
+        mock_sym_cache.arch = "arm64"
+        mock_sym_cache.lookup.return_value = [symbol]
+
+        event = {
+            "contexts": {"os": {"name": "iOS"}, "device": {"arch": "arm64"}},
+            "debug_meta": {
+                "images": [
+                    {
+                        "type": "macho",
+                        "debug_id": "DF398B02-1681-3B54-8FA5-B205E1ECFD7E",
+                        "image_addr": "0x100000",
+                    },
+                    {
+                        "type": "macho",
+                        "debug_id": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+                        "image_addr": "0x200000",
+                    },
+                ]
+            },
+            "exception": {
+                "values": [
+                    {
+                        "stacktrace": {
+                            "instruction_addr_adjustment": "none",
+                            "frames": [
+                                {
+                                    "instruction_addr": "0x200abc",
+                                    "image_addr": "0x200000",
+                                },
+                                {
+                                    "instruction_addr": "0x100abc",
+                                    "image_addr": "0x100000",
+                                },
+                            ],
+                        }
+                    }
+                ]
+            },
+        }
+
+        result = StacktraceProcessor.resolve_stacktrace(
+            event,
+            mock_sym_cache,
+            debug_id="df398b02-1681-3b54-8fa5-b205e1ecfd7e",
+        )
+
+        self.assertEqual(result.score, 1)
+        self.assertNotIn("resolved", result.frames[0])
+        self.assertTrue(result.frames[1]["resolved"])
+        self.assertEqual(
+            [call.args[0] for call in mock_sym_cache.lookup.call_args_list], [0xABC]
+        )
+
     def test_unparseable_debug_meta_image_addr_falls_back_to_estimation(self):
         """A garbage image_addr must not pin the base at 0 and skip estimation."""
         sym_cache = FakeSymCache([0x2000, 0x4000], span=0x10)
@@ -1839,6 +1902,84 @@ class DifTypeFilteringTestCase(GlitchTipTransactionTestCase):
             async_to_sync(resolve_event_stacktraces)(event, self.project.id)
             # Should only try the matching DIF (1 call), not both
             self.assertEqual(mock_get_cache.call_count, 1)
+
+    def test_a_stack_across_two_images_resolves_each_frame_with_its_own_file(self):
+        """An app and its framework each have a debug file. One stack trace
+        crosses both, and each frame is resolved by its own image's file, not
+        by whichever file resolved the most frames."""
+        app_id = "df398b02-1681-3b54-8fa5-b205e1ecfd7e"
+        framework_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        for debug_id in (app_id, framework_id):
+            baker.make(
+                "difs.DebugInformationFile",
+                project=self.project,
+                file__blob=baker.make("files.FileBlob"),
+                data={
+                    "kind": "debug",
+                    "symbol_type": "native",
+                    "debug_id": debug_id,
+                    "arch": "arm64",
+                },
+            )
+
+        def symcache(function):
+            symbol = MagicMock()
+            symbol.symbol = function
+            symbol.full_path = f"/src/{function}.swift"
+            symbol.line = 1
+            symbol.lang = "swift"
+            cache = MagicMock()
+            cache.arch = "arm64"
+            cache.lookup.return_value = [symbol]
+            return cache
+
+        caches = {app_id: symcache("App.main"), framework_id: symcache("Kit.report")}
+
+        async def get_cache(source, context=None):
+            return next(c for d, c in caches.items() if d in source.cache_key)
+
+        event = ErrorIssueEventSchema(
+            platform="cocoa",
+            exception={
+                "values": [
+                    {
+                        "type": "NSError",
+                        "value": "test",
+                        "stacktrace": {
+                            "frames": [
+                                {
+                                    "instruction_addr": "0x100abc",
+                                    "image_addr": "0x100000",
+                                },
+                                {
+                                    "instruction_addr": "0x200abc",
+                                    "image_addr": "0x200000",
+                                },
+                            ]
+                        },
+                    }
+                ]
+            },
+            contexts={"os": {"name": "iOS"}, "device": {"arch": "arm64"}},
+            debug_meta={
+                "images": [
+                    {"type": "macho", "debug_id": app_id, "image_addr": "0x100000"},
+                    {
+                        "type": "macho",
+                        "debug_id": framework_id,
+                        "image_addr": "0x200000",
+                    },
+                ]
+            },
+        )
+
+        with patch("apps.difs.tasks.get_cache", new=get_cache):
+            async_to_sync(resolve_event_stacktraces)(event, self.project.id)
+
+        frames = event.exception.values[0].stacktrace.frames
+        self.assertEqual(
+            [frame.function for frame in frames], ["App.main", "Kit.report"]
+        )
 
     def test_android_native_frames_query_native_difs(self):
         """Android events with native frames should query native DIFs, not proguard."""

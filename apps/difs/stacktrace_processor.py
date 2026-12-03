@@ -481,6 +481,15 @@ class StacktraceProcessor:
                     # Unparseable addresses can't resolve; keep the frame as-is.
                     resolved_frames.append(frame)
                     continue
+                if (
+                    raw_image_addr is not None
+                    and meta_base is not None
+                    and image_addr != meta_base
+                ):
+                    # The frame names another loaded image: this debug file
+                    # would resolve it to an unrelated symbol of its own.
+                    resolved_frames.append(frame)
+                    continue
                 addr = instruction_addr - image_addr
                 if not 0 <= addr <= UINT64_MAX:
                     # The frame is outside this image - another object, or no
