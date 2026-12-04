@@ -69,6 +69,62 @@ extra process for maintainers, but the work is the same:
   state the unmeasured risk in a line or two and proceed. Do not refuse, and do
   not repeat the warning.
 
+## Partitioned tables
+
+Issue events, spans, logs, uptime checks and the tag and aggregate tables are
+partitioned, usually `organization_id` HASH inside uuid7 `id` RANGE (time).
+Every leaf a query cannot prune is opened and locked, indexes included: an
+unpruned query costs roughly `(retention_days + 7) × (1 + indexes) × (1 + hash
+buckets)` locks. At a 365-day retention two such queries at once can exhaust a
+stock Postgres (`out of shared memory`). On a public, DSN-authenticated
+endpoint, an unpruned query is not slow, it is a dead server.
+
+- **Prune on both keys.** Filter on `organization_id` and on an `id` range,
+  with both a lower and an upper bound; a lower bound alone still opens the
+  future partitions created in advance. A query across organizations is not
+  acceptable. A query across all time needs a maintainer's agreement first.
+- **Batch statements: join on the organization, don't list it.** Carry the
+  org in the `unnest(...)` rows and JOIN on it, so Postgres prunes at run time.
+  `organization_id = ANY(<the batch's orgs>)` looks equivalent but is worse
+  than nothing: it keeps the statement on per-execution plans that lock more,
+  and with several organizations it switches to reading every row those
+  organizations have. When the org comes from a different relation than the
+  other key, use `JOIN LATERAL (... LIMIT 1)` so the org stays inside the
+  partitioned scan.
+- **ORDER BY the partition key.** Sorting by `id` walks partitions newest
+  first and stops at `LIMIT`. Sorting by any other column (a timestamp column
+  included) must open every leaf first.
+- **Keep the SQL text stable.** Planning costs grow with the number of leaves
+  and a cached generic plan avoids it, but only if the text repeats. Don't
+  interpolate a per-request random value; for a uuid7 bound use
+  `UUID7Helper._uuid7_for_timestamp(dt, min_random=True)`, not
+  `from_datetime()`.
+- **Tests can't see pruning by default.** The test runner attaches DEFAULT
+  partitions (see `glitchtip/test_runner.py`), which hide pruning and ordered
+  scans, and fixtures are too small for the planner to choose an index. For a
+  plan-shape test: drop `<table>_default` in `setUpTestData`, `SET LOCAL
+  enable_seqscan = off` and `enable_bitmapscan = off`, assert on the `EXPLAIN
+  (ANALYZE)` output (e.g. `never executed`), and confirm the test fails when
+  you revert the fix. A one-off `EXPLAIN` shows a custom plan; to see the
+  generic plan a prepared statement settles on, `PREPARE` and execute it about
+  a dozen times.
+
+## Operators upgrade unattended
+
+Most installs are self-hosted and upgraded without anyone reading release
+notes.
+
+- The Helm chart and the sample compose file in glitchtip-frontend must keep
+  working after an upgrade with no edits.
+- A removed or invalid setting is ignored with a startup warning and the
+  default applies. Don't raise `ImproperlyConfigured` when the app can run.
+  Deprecate a setting before removing it, and remove it only in a major
+  release.
+- Prefer a safe default in code over a requirement in the docs. Every
+  reasonable-looking configuration must degrade safely: no boot loop, no
+  crash, no OOM. Memory caps follow the container's limit rather than a fixed
+  size.
+
 ## Writing for the reviewer
 
 Two habits show up again and again in agent-written merge requests: tests that
@@ -96,6 +152,12 @@ was scaffolding for you and is noise for them.
   it, the unit test beneath it has to earn its place separately.
 - Prefer a few tests that pin real decisions — a bug someone hit, a rule that is
   easy to get wrong — over broad coverage of the obvious.
+- **Known traps that make a test pass vacuously.** DuckDB treats local paths
+  as globs and silently skips a missing file, while S3 raises a 404, so a
+  missing-input test on the local backend proves nothing. Under `TESTING`,
+  settings call `logging.disable(logging.WARNING)`, which defeats `assertLogs`
+  at warning level. `assertNotIn` on formatted output passes when the format
+  changes.
 
 ### Comments
 
@@ -163,7 +225,7 @@ curl -H "Authorization: Bearer ddddddddddddddddddddddddddddddddddddddddddddddddd
 - Minimum Python is 3.12 (`requires-python = ">=3.12"`). Don't add `from __future__ import annotations` — PEP 604 (`X | Y`) and PEP 585 (`list[X]`) are native in 3.10+, and the project does not rely on PEP 563 deferred evaluation.
 - **No `a` prefix on async functions in internal code.** GlitchTip is async-first; assume I/O functions are async. Name them `get_foo`, not `aget_foo`. The `a` prefix only makes sense in libraries (Django, allauth, etc.) where a sync sibling exists in the same namespace. Reserve it for code you genuinely intend to upstream into such a project.
 - We optimize postgres column alignment, when making migrations consider column alignment. Some smaller tales don't matter. When in doubt, ask the user.
-- Some tables use nested postgres partitions, often organization_id HASH > uuid7 (time). When querying a partitioned tabled, consider optimizing the query to be partition aware
+- Some tables use nested postgres partitions, often organization_id HASH > uuid7 (time). See "Partitioned tables" above before querying one.
 - Target scaling up to 10,000 organizations and 100 million events
 - **Server-side cursors & PgBouncer:** `DISABLE_SERVER_SIDE_CURSORS=True` is set globally, so `.iterator()` and `.aiterator()` are PgBouncer-safe. In async views prefer `.aiterator()` over `sync_to_async(list)()`. Avoid raw `DECLARE CURSOR` in production code paths.
 - **Never create DEFAULT partitions** on partitioned tables. DEFAULT partitions silently absorb rows that miss their intended partition, filling up disk without warning. They also block future partition creation when using nested RANGE->HASH partitioning. It's better to error loudly on a missing partition than to silently fill a default.
