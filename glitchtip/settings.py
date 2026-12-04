@@ -432,8 +432,9 @@ def _default_duckdb_threads() -> int:
 # Auto-detected from cgroup memory limit (25%, capped at 256 MB).
 # Set to empty string to disable (unbounded memory).
 DUCKDB_MEMORY_LIMIT = env.str("DUCKDB_MEMORY_LIMIT", _default_duckdb_memory_limit())
-# Max threads for DuckDB queries. Auto-detected from cgroup CPU quota
-# (Kubernetes/Docker) or capped at 4 for bare-metal.
+# Max threads for DuckDB queries, and for each connection's async I/O pool.
+# Auto-detected from cgroup CPU quota (Kubernetes/Docker) or capped at 4 for
+# bare-metal.
 # DuckDB's default (host core count) causes VmPeak explosion in containers.
 DUCKDB_THREADS = env.int("DUCKDB_THREADS", _default_duckdb_threads())
 # Writable directory for DuckDB spill-to-disk. Set to empty string to disable

@@ -46,7 +46,7 @@ dependencies = [
     # Bounded below 3: the SDK moves its server API across majors (v2 renamed
     # FastMCP to MCPServer), so a major bump is a code change, not a relock.
     "mcp[cli]>=2.1.1,<3",
-    "duckdb>=1.2.0",
+    "duckdb>=2.0.1",
     "minidump>=0.0.24",
     "arro3-core~=0.8",
     "arro3-io~=0.8",
