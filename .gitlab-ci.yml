@@ -2,7 +2,7 @@ variables:
   PROJECT_NAME: glitchtip
   PIP_DISABLE_PIP_VERSION_CHECK: "on"
   POSTGRES_HOST_AUTH_METHOD: "trust"
-  UV_VERSION: 0.9
+  UV_VERSION: 0.13
   BASE_LAYER: trixie
   UV_SYSTEM_PYTHON: "true"
   UV_PYTHON_DOWNLOADS: "never"
@@ -67,7 +67,7 @@ test-min:
 # the db_queuedtask broker. The parity suite skips itself here (broker
 # batch order); RustIngestTestCase covers the lane end-to-end.
 test-postgres-only:
-  image: ghcr.io/astral-sh/uv:$UV_VERSION-python3.14-$BASE_LAYER
+  image: ghcr.io/astral-sh/uv:$UV_VERSION-python3.15-$BASE_LAYER
   variables:
     SECRET_KEY: testing
     DATABASE_URL: "postgres://postgres:postgres@postgres:5432/postgres"
@@ -90,9 +90,9 @@ test-postgres-only:
   rules:
     - if: $CI_PIPELINE_SOURCE != "schedule"
 
-# Latest stack: Python 3.14, PostgreSQL 18, Valkey, S3 cold storage (Garage)
+# Latest stack: Python 3.15, PostgreSQL 18, Valkey, S3 cold storage (Garage)
 test-latest:
-  image: ghcr.io/astral-sh/uv:$UV_VERSION-python3.14-$BASE_LAYER
+  image: ghcr.io/astral-sh/uv:$UV_VERSION-python3.15-$BASE_LAYER
   variables:
     SECRET_KEY: testing
     DATABASE_URL: "postgres://postgres:postgres@postgres:5432/postgres"
@@ -170,7 +170,7 @@ e2e:
       - COMPOSE_FILES: "-f compose.e2e.yml -f compose.e2e.skip-init.yml"
 
 lint:
-  image: ghcr.io/astral-sh/uv:$UV_VERSION-python3.14-$BASE_LAYER
+  image: ghcr.io/astral-sh/uv:$UV_VERSION-python3.15-$BASE_LAYER
   script:
     # The lockfile must match pyproject.toml: `uv sync --frozen` (as the
     # image build runs it) would otherwise quietly install a stale lock.
