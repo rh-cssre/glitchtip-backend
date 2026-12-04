@@ -1,32 +1,91 @@
-from types import SimpleNamespace
+import json
+import uuid
 
-from django.test import RequestFactory, SimpleTestCase
+from asgiref.sync import sync_to_async
+from django.core.cache import cache
+from django.tasks import task_backends
+from django_vtasks.serialization import deserialize
 
-from apps.event_ingest.api import get_ip_address
+from apps.issue_events.models import IssueEvent
+
+from .utils import (
+    CLIENT_IP,
+    AsgiIngestTestMixin,
+    EventIngestTestCase,
+    flush_rust_ingest_state,
+    list_to_envelope,
+    pop_rust_ingest_messages,
+    run_task_messages,
+)
+
+FORGED = "1.1.1.1"
+PROXY = "10.0.0.2"
 
 
-class GetIpAddressTest(SimpleTestCase):
-    """Pin the client-IP rules the Rust envelope path mirrors, so the
-    Python ingest paths resolve the same IP for the same request."""
+class ClientIpTestCase(AsgiIngestTestMixin, EventIngestTestCase):
+    """The event's user IP is the client address ProxyHeaders resolved, the
+    same one login throttling uses, on the Python /store/ path and the Rust
+    /envelope/ path alike."""
 
-    def _ip(self, **meta):
-        request = RequestFactory().post("/", **meta)
-        request.auth = SimpleNamespace(should_scrub_ip_addresses=False)
-        return get_ip_address(request)
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        flush_rust_ingest_state()
+        self.project.scrub_ip_addresses = False
+        self.project.save()
 
-    def test_remote_addr(self):
-        self.assertEqual(self._ip(REMOTE_ADDR="93.184.216.34"), "93.184.216.34")
-
-    def test_private_leading_forwarded_hop_is_not_skipped(self):
-        self.assertIsNone(
-            self._ip(
-                REMOTE_ADDR="10.0.0.1",
-                HTTP_X_FORWARDED_FOR="10.0.0.5, 93.184.216.34",
-            )
+    async def _store(self, **kwargs) -> str:
+        event_id = uuid.uuid4().hex
+        body = json.dumps({"event_id": event_id, "message": "hi"}).encode()
+        status, _, _ = await self._post(
+            body,
+            path=f"/api/{self.project.id}/store/",
+            content_type=b"application/json",
+            **kwargs,
         )
+        self.assertEqual(status, 200)
+        await sync_to_async(task_backends["default"].flush_batches)()
+        return event_id
 
-    def test_cdn_client_ip_header_is_not_trusted(self):
-        self.assertEqual(
-            self._ip(REMOTE_ADDR="93.184.216.34", HTTP_TRUE_CLIENT_IP="8.8.8.8"),
-            "93.184.216.34",
+    async def _envelope(self, **kwargs) -> str:
+        event_id = uuid.uuid4().hex
+        envelope = list_to_envelope(
+            [{"event_id": event_id}, {"type": "event"}, {"message": "hi"}]
         )
+        status, _, _ = await self._post(envelope.encode(), **kwargs)
+        self.assertEqual(status, 200)
+        await run_task_messages(
+            [deserialize(raw) for raw in await pop_rust_ingest_messages()]
+        )
+        return event_id
+
+    async def test_client_ip(self):
+        cases = [
+            # (label, peer, headers, stored IP); TRUSTED_PROXIES is the default
+            ("direct client", CLIENT_IP, [], CLIENT_IP),
+            (
+                "direct client forging client-IP headers",
+                CLIENT_IP,
+                [
+                    (b"x-forwarded-for", FORGED.encode()),
+                    (b"x-real-ip", FORGED.encode()),
+                    (b"cf-connecting-ip", FORGED.encode()),
+                ],
+                CLIENT_IP,
+            ),
+            (
+                "client forging a hop through a trusted proxy",
+                PROXY,
+                [(b"x-forwarded-for", f"{FORGED}, {CLIENT_IP}".encode())],
+                CLIENT_IP,
+            ),
+            ("IPv4-mapped peer", f"::ffff:{CLIENT_IP}", [], CLIENT_IP),
+            ("private peer", PROXY, [], None),
+        ]
+        for label, peer, headers, expected in cases:
+            for path, post in (("store", self._store), ("envelope", self._envelope)):
+                with self.subTest(label, path=path):
+                    event_id = await post(extra_headers=headers, client=peer)
+                    event = await IssueEvent.objects.aget(event_id=event_id)
+                    user = event.data.get("user") or {}
+                    self.assertEqual(user.get("ip_address"), expected)

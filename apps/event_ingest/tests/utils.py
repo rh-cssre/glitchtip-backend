@@ -14,6 +14,7 @@ from model_bakery import baker
 from apps.organizations_ext.constants import OrganizationUserRole
 from apps.symbolication.store import clear_process_caches
 from glitchtip.async_db import recycle_async_connections
+from glitchtip.proxy_headers import ProxyHeaders
 from glitchtip.test_utils.test_case import GlitchTipTestCaseMixin
 
 from ..process_event import process_issue_events
@@ -22,23 +23,24 @@ from ..schema import (
     IssueTaskMessage,
 )
 
-# A globally-routable client address (TEST-NETs are non-global and would be
-# discarded by the ipware port, exactly like the Python path).
+# A globally-routable client address (TEST-NETs are non-global, and event
+# ingest stores no IP for a non-global address).
 CLIENT_IP = "93.184.216.34"
 
 
 class AsgiIngestTestMixin:
-    """Drive envelope requests at the ASGI seam — ``IngestDispatcher`` — the
-    exact layer production traffic enters: matching envelope POSTs are
-    served by the Rust handler; what it declines (non-POST, minidump
-    handbacks) lands on the minimal-middleware Django ingest handler."""
+    """Drive envelope requests at the ASGI seam — ``IngestDispatcher`` behind
+    ``ProxyHeaders`` — the exact layers production traffic enters: matching
+    envelope POSTs are served by the Rust handler; what it declines (non-POST,
+    minidump handbacks) lands on the minimal-middleware Django ingest handler."""
 
     def _dispatcher(self):
         from django.core.asgi import get_asgi_application
 
         from glitchtip.ingest_asgi import IngestDispatcher
 
-        return IngestDispatcher(get_asgi_application())
+        # TRUSTED_PROXIES unset, as in a default install.
+        return ProxyHeaders(IngestDispatcher(get_asgi_application()))
 
     async def _post(
         self,
@@ -47,6 +49,8 @@ class AsgiIngestTestMixin:
         path: str | None = None,
         method: str = "POST",
         query: str | None = None,
+        content_type: bytes = b"application/x-sentry-envelope",
+        client: str = CLIENT_IP,
     ):
         scope = {
             "type": "http",
@@ -58,13 +62,13 @@ class AsgiIngestTestMixin:
                 else f"sentry_key={self.projectkey.public_key}"
             ).encode(),
             "headers": [
-                (b"content-type", b"application/x-sentry-envelope"),
+                (b"content-type", content_type),
                 # Real servers (granian) always pass Content-Length through;
                 # Django's DATA_UPLOAD_MAX_MEMORY_SIZE check reads it.
                 (b"content-length", str(len(body)).encode()),
             ]
             + (extra_headers or []),
-            "client": (CLIENT_IP, 4242),
+            "client": (client, 4242),
         }
         messages = []
         body_sent = False

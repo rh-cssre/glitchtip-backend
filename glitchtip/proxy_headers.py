@@ -9,7 +9,7 @@ because getting each one wrong costs different things:
   check compares an https ``Origin`` with an http request and rejects every
   POST, so nobody can log in. A client that forges it gains little.
 - ``X-Forwarded-For`` sets the client address that login throttling is keyed
-  on, and a client can write anything into it. It is read only when the
+  on and event ingest stores, and a client can write anything into it. It is read only when the
   connecting peer is a trusted proxy, and then from the right. Each proxy
   appends the address its connection came from, so after skipping trusted
   proxies the first address left is the one the outermost trusted proxy saw.
@@ -26,7 +26,8 @@ own proxies; loopback is always trusted. ``*`` trusts every peer and takes
 the leftmost address, which any client can forge.
 
 Getting the list wrong never breaks requests: an untrusted hop just becomes
-the client address, so users behind it share one throttle bucket. The log
+the client address, so users behind it share one throttle bucket and events
+record the proxy's address. The log
 says what was seen and what to set.
 """
 
@@ -240,7 +241,8 @@ class ProxyHeaders:
             self.warn(
                 "cloudflare",
                 "Client addresses resolve to Cloudflare (%s), so users behind "
-                "it share a login rate limit. Add cloudflare to TRUSTED_PROXIES "
+                "it share a login rate limit and events store Cloudflare's address. "
+                "Add cloudflare to TRUSTED_PROXIES "
                 "(currently %r).",
                 client[2],
                 self.setting,

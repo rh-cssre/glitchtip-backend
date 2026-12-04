@@ -1097,19 +1097,6 @@ wheels = [
 ]
 
 [[package]]
-name = "django-ipware"
-version = "8.0.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-    { name = "python-ipware" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/41/3a/e90c321c10cdf4c53dbad3cfd28efceb6fc164c3ec2d98cf71f4ae060c04/django_ipware-8.0.0.tar.gz", hash = "sha256:377cc7926ea377d8f544511b019cd32b28060e1c9caa3d0c43c3e5e923560f33", size = 17747, upload-time = "2026-09-22T21:30:47.55Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ea/58/29dd16630be7516b079d66537ac7725e92720807347558478a1f2a738fb6/django_ipware-8.0.0-py3-none-any.whl", hash = "sha256:63e9e589aa58c37fbcd3f7624d18a08e69d95b03c84bab7e5ad2a12b03f8c4ec", size = 12626, upload-time = "2026-09-22T21:30:46.565Z" },
-]
-
-[[package]]
 name = "django-ninja"
 version = "1.7.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1496,7 +1483,6 @@ dependencies = [
     { name = "django-environ" },
     { name = "django-extensions" },
     { name = "django-import-export" },
-    { name = "django-ipware" },
     { name = "django-ninja" },
     { name = "django-ninja-cursor-pagination" },
     { name = "django-organizations" },
@@ -1558,7 +1544,6 @@ requires-dist = [
     { name = "django-environ", specifier = "~=0.11" },
     { name = "django-extensions", specifier = "~=4.0" },
     { name = "django-import-export", specifier = "~=4.1" },
-    { name = "django-ipware", specifier = "~=8.0" },
     { name = "django-ninja", specifier = "~=1.6" },
     { name = "django-ninja-cursor-pagination", specifier = ">=0.1.0" },
     { name = "django-organizations", specifier = "~=2.7" },
@@ -1568,7 +1553,7 @@ requires-dist = [
     { name = "django-vcache", specifier = ">=3.3.0" },
     { name = "django-vtasks", extras = ["valkey"], specifier = "~=3.2.0" },
     { name = "duckdb", specifier = ">=2.0.1" },
-    { name = "glitchtip-rust", specifier = ">=0.11.1" },
+    { name = "glitchtip-rust", specifier = ">=0.12.0" },
     { name = "google-cloud-logging", specifier = "~=3.0" },
     { name = "granian", extras = ["reload", "uvloop"], specifier = ">=2.6.0" },
     { name = "mcp", extras = ["cli"], specifier = ">=2.1.1,<3" },
@@ -1607,28 +1592,28 @@ lint = [
 
 [[package]]
 name = "glitchtip-rust"
-version = "0.11.1"
+version = "0.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django-vpg" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/80/50/84f156a5f4cab73d441edb7b4414224eb0687fe14438bcf417c2f0d20dcb/glitchtip_rust-0.11.1-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:3446b32f2bf2ac54269efb23225164af3f7d586afd1db52d1aa3774afa18c89b", size = 6928825, upload-time = "2026-12-04T16:10:39.44Z" },
-    { url = "https://files.pythonhosted.org/packages/70/05/c001379987b044a8f9ceef736f0ecf58773331ca5d11386137a48eb49a95/glitchtip_rust-0.11.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:3b1d93f590747bbb8c833054a7e53a897e1a3a3e56e83980da4649c0bb2e08dd", size = 7342902, upload-time = "2026-12-04T16:10:41.441Z" },
-    { url = "https://files.pythonhosted.org/packages/22/c3/05334a0625286fede67bf10dabeba171a8237d2c4db84ae6c2378a5a31b6/glitchtip_rust-0.11.1-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:571fd009d2bf0a6bf6617822e1ab8145d1b93d40d2be035a312276027f0672ca", size = 6928381, upload-time = "2026-12-04T16:10:42.89Z" },
-    { url = "https://files.pythonhosted.org/packages/82/87/0d2283a8a6cc6d7a7811a56dba1e2b9da889ab2314109302f5fc953e38c5/glitchtip_rust-0.11.1-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:35240c68d61a471ab149cf72d4418aa0db6ad1e5c03f9839ced8c442ca60286c", size = 7338969, upload-time = "2026-12-04T16:10:44.239Z" },
-    { url = "https://files.pythonhosted.org/packages/97/39/4f61b610f433b877d9e3eafdc0f148e0243c207ddd917e4ac5fbfd44893a/glitchtip_rust-0.11.1-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:3be0e06a3fe65f3b18eb84deb5581547b89971994b4f68b81a3192bb1fff4e18", size = 6926106, upload-time = "2026-12-04T16:10:45.951Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/f8/3aca1686a7d38bcd4c021d60a23d80321ce754bdf2c2dce97f4cf181f272/glitchtip_rust-0.11.1-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:3e32f4203bf78cc9af76b2fc66df8c46bc1f6d4a044c5740131b23345d4882d1", size = 7340229, upload-time = "2026-12-04T16:10:47.584Z" },
-    { url = "https://files.pythonhosted.org/packages/be/39/c6df9b498a4c77756ed0f7082596bb70b853c1f58b05673f32350048f677/glitchtip_rust-0.11.1-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:60c2d18ee7786e6c23d372b251f1d0adb9a08f4818b9589631e5b504c672e273", size = 6925209, upload-time = "2026-12-04T16:10:49.069Z" },
-    { url = "https://files.pythonhosted.org/packages/3c/88/bd13ff0b5ac3ebc05426e428cdf4e475cf10f65db289dc562393bb60704b/glitchtip_rust-0.11.1-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:71143b959a139a0522ec442727f34f132ecb731e2345b624a589467cd035c119", size = 7336543, upload-time = "2026-12-04T16:10:50.735Z" },
-    { url = "https://files.pythonhosted.org/packages/cb/d4/4700dae160d5b7aa85f19332f5e1c0d4afeb7f3e3269c556109b99150294/glitchtip_rust-0.11.1-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e61f7161cdd485bbde4dd264833fe5128e88f4a07c4d03e7297f43d84beda515", size = 6948221, upload-time = "2026-12-04T16:10:52.443Z" },
-    { url = "https://files.pythonhosted.org/packages/35/47/7484fe796734854784bf9485e11810e5338db68519e2c725bb750cba2dd9/glitchtip_rust-0.11.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:e9ac3ccf616bd5f65492691891ac7833bd38355f05b3ea5c047037010cfbdd01", size = 7340627, upload-time = "2026-12-04T16:10:53.776Z" },
-    { url = "https://files.pythonhosted.org/packages/3d/f5/94445b566ff63b17a545e3a0d1963fe6814af49694dec4bb4ff0a77c82fa/glitchtip_rust-0.11.1-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:61aa30c4521bb8ab0087e4126e56992b9e8426902bcf1ccb14557ca9e94aec39", size = 6931810, upload-time = "2026-12-04T16:10:55.904Z" },
-    { url = "https://files.pythonhosted.org/packages/99/61/4a050710f1e9850eb248c040e205c2df400c8a0f8338edd82ee24672e53b/glitchtip_rust-0.11.1-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:b60db582a459f8a5a68df21e99e7d758873045098cbc4fa923d48613a661c409", size = 7337642, upload-time = "2026-12-04T16:10:57.285Z" },
-    { url = "https://files.pythonhosted.org/packages/62/1a/7978f768fcbcc779346428b8e2d8f5852c1bdf5c4478ec933599232153a8/glitchtip_rust-0.11.1-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:54a8cbeb042219f9757727db97c0717f160eb466b1801644d09f4ee14feb9880", size = 6941684, upload-time = "2026-12-04T16:10:59.401Z" },
-    { url = "https://files.pythonhosted.org/packages/9d/af/31a8f58c2aeeab3ea7b76634c4977968271a742eb730c8ea9f0092f4de85/glitchtip_rust-0.11.1-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:16659922f3f38167e3b2703d16c95670205791bceb7ad09f3229cf3857038471", size = 7349088, upload-time = "2026-12-04T16:11:00.713Z" },
-    { url = "https://files.pythonhosted.org/packages/b8/95/a9a3cf9815f6e6b6535576a9b3e6a211425d882adced4ccaa86940f676b2/glitchtip_rust-0.11.1-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:632c259bbf3ca218d9584894cae128f172b3e702ee39f917511e6af0134682c3", size = 6924547, upload-time = "2026-12-04T16:11:02.5Z" },
-    { url = "https://files.pythonhosted.org/packages/6b/e3/f0a8e8ed21d852705fc8d4b2744260ed68d0ae83f9bee6f8cf0d38d43380/glitchtip_rust-0.11.1-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:18a0392397800e7fb5fb3cd6762986d29b3b797e0def222091a60346ce88ff85", size = 7344788, upload-time = "2026-12-04T16:11:03.869Z" },
+    { url = "https://files.pythonhosted.org/packages/89/3a/9fb9287b670c9eb1c3719c89a9da9a39b0cca29e043612689c203ca9712d/glitchtip_rust-0.12.0-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e27d73de08fcc856b565df62e40e4417e0701b69f1e6459d57611ec24f838253", size = 6954906, upload-time = "2026-12-04T17:40:44.796Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/91/f145d33b8b09c54fcaad455de104c88a517254856134bbb3cace6d0476bc/glitchtip_rust-0.12.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:7d81f06b464e7c75dba5eb39f236f6dddbf2318e7eb48966cc81a65268b598ae", size = 7370239, upload-time = "2026-12-04T17:40:46.534Z" },
+    { url = "https://files.pythonhosted.org/packages/33/e5/9b092f6121874eb091cc256a88d805ce34d3c9e0acdbc3998bc0637f2dcd/glitchtip_rust-0.12.0-cp312-cp312-musllinux_1_2_aarch64.whl", hash = "sha256:cb32f96d4fb7cab5d74a00358a8b5dbe92ee291d03d5ba2bfee4c1482ce05972", size = 6951817, upload-time = "2026-12-04T17:40:47.878Z" },
+    { url = "https://files.pythonhosted.org/packages/48/86/d8ac55936af7851084c506dd70fa1bf4fa06c5c1f28c81dd5c1ad947cb24/glitchtip_rust-0.12.0-cp312-cp312-musllinux_1_2_x86_64.whl", hash = "sha256:d2b762a0923cf96ef29d58b0141de977dcf213c84ee5f7e24eaf2a19252612df", size = 7367550, upload-time = "2026-12-04T17:40:49.288Z" },
+    { url = "https://files.pythonhosted.org/packages/8c/46/e79ea680d10fa0cf3490a14a629ff55f59228a5b192978b31c1a5b7238ff/glitchtip_rust-0.12.0-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e0d716a6f56e839f657bcfdc93751624fd06c1ed0f5a36d9850cb0f5dc53f861", size = 6955251, upload-time = "2026-12-04T17:40:51.077Z" },
+    { url = "https://files.pythonhosted.org/packages/af/1a/9f8aa61d4228d7cda7b19dd59969aff498325ce2ccadae911155ce01a31d/glitchtip_rust-0.12.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:d0186e79736f8c2e9c08c0a1104ea2ad77d5d278501ab4f3f00bf6dc2ab7308f", size = 7369573, upload-time = "2026-12-04T17:40:52.738Z" },
+    { url = "https://files.pythonhosted.org/packages/72/93/94529f6575b53c64013c090165d8ded57e38287e3b9269a8d572842d47f2/glitchtip_rust-0.12.0-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:3368123de8bb85d4955e96dd8a1b77657ef6f9ac50bf599f896e6090c51acc71", size = 6954078, upload-time = "2026-12-04T17:40:54.218Z" },
+    { url = "https://files.pythonhosted.org/packages/df/11/891668565b16679e657c968c868fbf83044b62899ba73d9fddf738202c0e/glitchtip_rust-0.12.0-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:696f56dea730ee66b281d4e2fbc1b82f692c5fc9d86e817b2777684b7a7709e2", size = 7367016, upload-time = "2026-12-04T17:40:55.747Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/38/41a2df4e7e0b080e651388ce426d0b9a082efde6b54af87b844c22174610/glitchtip_rust-0.12.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:e631e8f0fada28d545080f71bb7393f77353d358461de207e76af9974c1a41bc", size = 6953847, upload-time = "2026-12-04T17:40:57.088Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/4d/544d2168f5574797b188fe023c279aee1b47f6d3dfd07640887c53aba253/glitchtip_rust-0.12.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:3ec3d3ed253ae4f2bfdab71a04125f81ddb8e46e8102eedf4766c0edbaeb49ca", size = 7368299, upload-time = "2026-12-04T17:40:58.651Z" },
+    { url = "https://files.pythonhosted.org/packages/44/3c/30433c45c082cd577e31e5ba168da48cea2d75ca2a48a7b47c72fa8e033e/glitchtip_rust-0.12.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:c8a7eb985f1e06f9a773f1ecd11087a870788410f9f661a46a5c36ef71022118", size = 6951486, upload-time = "2026-12-04T17:41:00.063Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/2d/8432ccfed2bee38d56e7d88b30a4a705b5efbf87d5742005108fb68d9a18/glitchtip_rust-0.12.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:f4db6ac7f887944abd14f01881c0776c62bfad44c2384abc586c868f32f5ef87", size = 7364103, upload-time = "2026-12-04T17:41:01.603Z" },
+    { url = "https://files.pythonhosted.org/packages/ce/c9/2aa560c227116d1465bccba62f9f945658b8bea216342aa0d53e8df16072/glitchtip_rust-0.12.0-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:cba5969f013f5d4794d38bdc6c500083311a0995fb0e6f8f8b58e4ad88a7dd7c", size = 6955010, upload-time = "2026-12-04T17:41:02.91Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/90/7719b2acbaa6c2d00cb40a25eb2f50c92ac89a4ac2dfcb749e49baa3ea85/glitchtip_rust-0.12.0-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:48412fb6660fd83f09a4f9f9104c1fc24d67d43e890a7cb80f1e4091a9b34628", size = 7368051, upload-time = "2026-12-04T17:41:04.504Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/e2/0f6a8c71448c548af75823377bc6c4bf19965323345240673d0fd8fce172/glitchtip_rust-0.12.0-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:c0671d87580f4654b47f41ae09831ed8c730cb60fc13f11ed020b3ab00df4624", size = 6952154, upload-time = "2026-12-04T17:41:06.108Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/fe/bbb7cc8ba2e845ac166232d6f65c9a436bbabd6ddb3155c4acdc83dabbd5/glitchtip_rust-0.12.0-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:695a8c8aca3e88910e7ae76fdc80a3990644d5cb5e8d3660a3c6db23da544746", size = 7363868, upload-time = "2026-12-04T17:41:07.58Z" },
 ]
 
 [[package]]
@@ -3306,15 +3291,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/6a/53/ed9d74092561d4b01a2ef1349d52cdbc135e526c245f366b089cfca6de49/python_dotenv-1.2.3.tar.gz", hash = "sha256:a20a594dabeaa385725aa239d5244871c143ecb356add8a20fcf23773a6c3a35", size = 58945, upload-time = "2026-08-16T16:54:54.067Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0d/17/c5c6b53ddc18f297992099b3d9ec16c855c0ccc83263a21fe4d1c625ec6c/python_dotenv-1.2.3-py3-none-any.whl", hash = "sha256:904552145e8bfed22162c09dab1c2b9b54fefa7b23ba780f4f26ca0316b0f0d9", size = 22780, upload-time = "2026-08-16T16:54:52.473Z" },
-]
-
-[[package]]
-name = "python-ipware"
-version = "4.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/ed/fe/915bb21fdbbe623abc3a943d7e3581307fd21846e93f40b4d19c351953da/python_ipware-4.1.0.tar.gz", hash = "sha256:a2cb7dc0869713256b8c3edda7923490ecc8fc160cb911563c16ec7631dd572b", size = 39369, upload-time = "2026-09-22T20:50:00.989Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/69/01/668588e169bef89959ecb53142f84cdad5e8fde0ba931f28a7c39d02a909/python_ipware-4.1.0-py3-none-any.whl", hash = "sha256:fb5b3ad4b4c7d9f3b5b60adebd9585ac6a4a8abffa4fd91453b78d42ac1235f7", size = 27222, upload-time = "2026-09-22T20:49:59.744Z" },
 ]
 
 [[package]]

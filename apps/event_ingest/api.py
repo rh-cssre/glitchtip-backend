@@ -1,3 +1,4 @@
+import ipaddress
 from dataclasses import asdict
 
 from anonymizeip import anonymize_ip
@@ -5,7 +6,6 @@ from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpResponse
 from django.utils import timezone
-from ipware import get_client_ip
 from ninja import Router, Schema
 from ninja.errors import ValidationError
 
@@ -33,17 +33,26 @@ class EventIngestOut(Schema):
 
 def get_ip_address(request: EventAuthHttpRequest) -> str | None:
     """
-    Get IP address from request. Anonymize it based on project settings.
-    Keep this logic in the api view, we aim to anonymize data before storing
-    on redis/postgres.
+    The client's IP address for event data, anonymized when the project
+    scrubs IPs, or None when it isn't a public address. Anonymizing here
+    keeps the full address out of redis and postgres.
+
+    REMOTE_ADDR is the address ``glitchtip.proxy_headers.ProxyHeaders``
+    resolved, which reads X-Forwarded-For only from TRUSTED_PROXIES. Other
+    client-IP headers are not read because any client can set them. The Rust
+    /envelope/ path reads the same address, so both paths agree.
     """
-    project = request.auth
-    client_ip, is_routable = get_client_ip(request)
-    if is_routable:
-        if project.should_scrub_ip_addresses:
-            client_ip = anonymize_ip(client_ip)
-        return client_ip
-    return None
+    try:
+        ip = ipaddress.ip_address(request.META.get("REMOTE_ADDR", ""))
+    except ValueError:
+        return None
+    # A dual-stack listener reports IPv4 peers as ::ffff:a.b.c.d
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    if not ip.is_global:
+        return None
+    if request.auth.should_scrub_ip_addresses:
+        return anonymize_ip(str(ip))
+    return str(ip)
 
 
 @router.post("/{project_id}/store/", response=EventIngestOut)
