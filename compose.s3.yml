@@ -16,7 +16,7 @@
 # means, rerun `up` to reapply the delay.
 services:
   garage:
-    image: registry.gitlab.com/glitchtip/glitchtip-backend/garage:v2.4.1
+    image: registry.gitlab.com/glitchtip/glitchtip-backend/garage:v2.6.0
     command: ["/garage", "server", "--single-node", "--default-bucket"]
     environment:
       # The baked-in config carries rpc_secret; the image has no way to chmod

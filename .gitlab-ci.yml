@@ -117,7 +117,7 @@ test-latest:
     # services cannot mount files and the upstream image has no shell).
     # --single-node --default-bucket provisions the cluster layout, access
     # key and bucket at startup, so there is nothing to bootstrap here.
-    - name: registry.gitlab.com/glitchtip/glitchtip-backend/garage:v2.4.1
+    - name: registry.gitlab.com/glitchtip/glitchtip-backend/garage:v2.6.0
       alias: garage
       command: ["/garage", "server", "--single-node", "--default-bucket"]
       variables:
