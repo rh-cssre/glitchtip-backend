@@ -7,7 +7,8 @@
 # Garage has no configless mode: it refuses to start without it, even with
 # --single-node. GitLab CI services cannot mount files and the upstream image
 # is `scratch` (one file, /garage -- no shell to write one), so CI consumes
-# this through an image with it baked in. See Dockerfile.
+# this through an image with it baked in (see Dockerfile); compose.s3.yml
+# mounts it.
 metadata_dir = "/var/lib/garage/meta"
 data_dir = "/var/lib/garage/data"
 replication_factor = 1
