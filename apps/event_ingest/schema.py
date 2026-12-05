@@ -477,7 +477,7 @@ class EnvelopeHeaderSchema(LaxIngestSchema):
 
 
 SupportedItemType = Literal[
-    "transaction", "event", "user_report", "feedback", "log", "otel_log"
+    "transaction", "event", "user_report", "feedback", "log", "otel_log", "span"
 ]
 IgnoredItemType = Literal[
     "session",
@@ -489,7 +489,6 @@ IgnoredItemType = Literal[
     "replay_recording",
     "replay_event",
     "replay_video",
-    "span",
     "profile_chunk",
     "trace_metric",
 ]
@@ -653,6 +652,66 @@ class IssueTaskMessage(InterchangeEvent):
 
 class InterchangeTransactionEvent(InterchangeEvent):
     payload: TransactionEventSchema
+
+
+# Span v2 ("span" items, application/vnd.sentry.items.span.v2+json)
+
+# The only span attributes ingest reads. The SDKs attach many more by default,
+# including request headers and the user's IP address. The Rust ingest path
+# drops the rest before queueing (gt-ingest spans.rs keeps the same list); this
+# schema drops them on the Python paths.
+SPAN_KEPT_ATTRIBUTES = frozenset(
+    {
+        "sentry.op",
+        "sentry.segment.id",
+        "sentry.segment.name",
+        "sentry.release",
+        "sentry.environment",
+        "http.request.method",
+    }
+)
+MAX_SPANS_PER_ITEM = 1000
+
+
+class SpanV2Schema(LaxIngestSchema):
+    """One streamed span. ``is_segment`` marks what a transaction used to be;
+    other spans name their segment in the ``sentry.segment.*`` attributes."""
+
+    span_id: str = Field(min_length=1, max_length=32)
+    trace_id: str | None = Field(default=None, max_length=32)
+    parent_span_id: str | None = Field(default=None, max_length=32)
+    name: str = ""
+    status: str = "ok"
+    is_segment: bool = False
+    start_timestamp: float = Field(allow_inf_nan=False)
+    end_timestamp: float | None = Field(default=None, allow_inf_nan=False)
+    attributes: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("attributes", mode="before")
+    @classmethod
+    def keep_used_attributes(cls, v: Any) -> Any:
+        if not isinstance(v, dict):
+            return {}
+        return {k: a for k, a in v.items() if k in SPAN_KEPT_ATTRIBUTES}
+
+    def attribute(self, key: str) -> str:
+        """A kept attribute's string value, or "" when absent or not a string."""
+        typed = self.attributes.get(key)
+        if isinstance(typed, dict) and isinstance(value := typed.get("value"), str):
+            return value
+        return ""
+
+
+class SpanV2Payload(LaxIngestSchema):
+    items: list[SpanV2Schema] = Field(max_length=MAX_SPANS_PER_ITEM)
+
+
+class SpanIngestTaskMessage(LaxIngestSchema):
+    project_id: int
+    organization_id: int
+    received: datetime
+    spans: list[SpanV2Schema]
+    update_first_event: bool = False
 
 
 # Log Envelope Schemas

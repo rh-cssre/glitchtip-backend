@@ -43,13 +43,15 @@ from .schema import (
     ItemHeaderSchema,
     LogEnvelopePayload,
     LogItemSchema,
+    SpanIngestTaskMessage,
+    SpanV2Payload,
     TransactionEventSchema,
     UserReportPayload,
     UserReportTaskMessage,
     WebIngestIssueEvent,
     otel_log_to_log_item,
 )
-from .tasks import ingest_event, ingest_transaction, ingest_user_report
+from .tasks import ingest_event, ingest_spans, ingest_transaction, ingest_user_report
 from .utils import serialize_for_vtasks
 
 logger = logging.getLogger(__name__)
@@ -205,7 +207,7 @@ async def event_envelope_view(request: EventAuthHttpRequest, project_id: int):
                     if not isinstance(item_type, str):
                         item_type = "unknown"
                 with sentry_sdk.new_scope() as scope:
-                    scope.level = "warning"
+                    scope.set_level("warning")
                     scope.fingerprint = [
                         "envelope-unsupported-item-type",
                         item_type,
@@ -282,6 +284,22 @@ async def event_envelope_view(request: EventAuthHttpRequest, project_id: int):
                             serialize_for_vtasks(asdict(interchange_event))
                         )
                     event_processed = True
+
+                elif item_header.type == "span":
+                    span_payload = SpanV2Payload.model_validate_json(payload_bytes)
+                    span_message = SpanIngestTaskMessage(
+                        project_id=project_id,
+                        organization_id=project.organization_id,
+                        received=timezone.now(),
+                        spans=[
+                            scrubber.scrub_log(span.model_dump())
+                            for span in span_payload.items
+                        ],
+                        update_first_event=update_first_event,
+                    )
+                    await ingest_spans.aenqueue(
+                        serialize_for_vtasks(span_message.model_dump())
+                    )
 
                 elif item_header.type in ("user_report", "feedback"):
                     if item_header.type == "feedback":

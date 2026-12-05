@@ -145,6 +145,23 @@ class InternalTransport(Transport):
             elif item.type == "log":
                 self._process_log_item(item, key, now())
 
+            elif item.type == "span":
+                self._process_span_item(item, key, now())
+
+    def _process_span_item(self, item, key, received):
+        from apps.event_ingest.schema import SpanIngestTaskMessage, SpanV2Payload
+        from apps.event_ingest.tasks import ingest_spans
+        from apps.event_ingest.utils import serialize_for_vtasks
+
+        payload = SpanV2Payload.model_validate_json(item.get_bytes())
+        msg = SpanIngestTaskMessage(
+            project_id=key.project_id,
+            organization_id=key.project.organization_id,
+            received=received,
+            spans=payload.items,
+        )
+        ingest_spans.enqueue(serialize_for_vtasks(msg.model_dump()))
+
     def _process_log_item(self, item, key, received):
         from django.conf import settings
 
