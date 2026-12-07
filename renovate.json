@@ -2,11 +2,36 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "dependencyDashboard": true,
   "rangeStrategy": "update-lockfile",
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Garage version for the CI image built by build-garage",
+      "managerFilePatterns": ["/^\\.gitlab-ci\\.yml$/"],
+      "matchStrings": ["GARAGE_VERSION: (?<currentValue>v\\S+)"],
+      "depNameTemplate": "dxflrs/garage",
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "matchUpdateTypes": ["patch", "pin", "digest"],
       "prPriority": 10,
       "automerge": true
+    },
+    {
+      "description": "test-min runs the oldest PostgreSQL that Django supports; raising it is a major-release decision.",
+      "matchManagers": ["gitlabci"],
+      "matchDepNames": ["postgres"],
+      "matchCurrentValue": "15",
+      "enabled": false
+    },
+    {
+      "description": "Bump Garage in CI and compose.s3.yml in one MR",
+      "matchPackageNames": ["dxflrs/garage"],
+      "groupName": "garage"
     }
   ]
 }
