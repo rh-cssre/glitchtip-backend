@@ -12,16 +12,22 @@ from django.contrib.sessions import middleware as django_sessions
 from django.contrib.sessions.backends.base import UpdateError
 from django.contrib.sessions.backends.cache import SessionStore
 from django.contrib.sessions.exceptions import SessionInterrupted
+from django.core.checks import run_checks
 from django.core.handlers import asgi as django_asgi
 from django.db import connection
-from django.http import HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
+from django.middleware import security
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.urls import path
 from django.views.decorators.csrf import csrf_exempt
 from django_vpg.backend.base import DatabaseWrapper
 
 from glitchtip.asgi_handler import ASGIHandler
-from glitchtip.middleware import SessionMiddleware
+from glitchtip.middleware import (
+    CsrfViewMiddleware,
+    SecurityMiddleware,
+    SessionMiddleware,
+)
 
 
 async def plain_view(request):
@@ -52,15 +58,31 @@ async def sync_orm_view(request):
     return HttpResponse("ok")
 
 
+async def streaming_view(request):
+    return StreamingHttpResponse(iter([b"ok"]))
+
+
+async def upload_view(request):
+    return HttpResponse(str(len(request.FILES)))
+
+
+async def session_view(request):
+    await request.session.aset("k", "v")
+    return HttpResponse("ok")
+
+
 urlpatterns = [
     path("plain/", plain_view),
     path("message/", csrf_exempt(message_view)),
     path("form/", form_view),
     path("sync-orm/", sync_orm_view),
+    path("streaming/", streaming_view),
+    path("upload/", csrf_exempt(upload_view)),
+    path("session/", session_view),
 ]
 
 
-def serve(method, path, headers=()):
+def serve(method, path, headers=(), body=b""):
     """One request through the production handler and MIDDLEWARE, on a fresh
     event loop as a server runs it, recording every sync_to_async call and
     every thread started."""
@@ -82,7 +104,7 @@ def serve(method, path, headers=()):
         "query_string": b"",
         "headers": [(b"host", b"testserver"), *headers],
     }
-    sent, body = [], [{"type": "http.request", "body": b"", "more_body": False}]
+    sent, body = [], [{"type": "http.request", "body": body, "more_body": False}]
 
     async def receive():
         if body:
@@ -123,6 +145,37 @@ class ThreadHopTestCase(SimpleTestCase):
                 if not middleware_hops:
                     self.assertEqual(hops, [])
                     self.assertEqual(threads, [])
+
+    def test_close_keeps_its_thread_when_it_can_block(self):
+        """Closing a streaming response or uploaded files can do file I/O."""
+        upload = (
+            b'--b\r\nContent-Disposition: form-data; name="f"; filename="a.txt"\r\n'
+            b"\r\nhi\r\n--b--\r\n"
+        )
+        cases = [
+            ("GET", "/streaming/", (), b""),
+            (
+                "POST",
+                "/upload/",
+                [
+                    (b"content-type", b"multipart/form-data; boundary=b"),
+                    (b"content-length", str(len(upload)).encode()),
+                ],
+                upload,
+            ),
+        ]
+        for method, url, headers, body in cases:
+            with self.subTest(url):
+                status, _, hops, _ = serve(method, url, headers, body)
+                self.assertEqual(status, 200)
+                self.assertTrue(any(hop.endswith(".close") for hop in hops), hops)
+
+    def test_session_is_saved_without_the_sync_api(self):
+        with mock.patch.object(SessionStore, "save", side_effect=AssertionError):
+            status, headers, _, _ = serve("GET", "/session/")
+        self.assertEqual(status, 200)
+        cookies = b"".join(v for k, v in headers if k == b"Set-Cookie")
+        self.assertIn(settings.SESSION_COOKIE_NAME.encode() + b"=", cookies)
 
     def test_the_message_is_still_stored(self):
         _, headers, _, _ = serve("GET", "/message/")
@@ -247,3 +300,35 @@ class SessionMiddlewareTestCase(SimpleTestCase):
             ),
             SessionInterrupted,
         )
+
+
+class MiddlewareModeTestCase(SimpleTestCase):
+    def test_stays_async_capable_when_django_opts_out(self):
+        """Django 6.2 marks its middleware async_capable = False."""
+        with mock.patch.object(security.SecurityMiddleware, "async_capable", False):
+            self.assertTrue(SecurityMiddleware.async_capable)
+
+    def test_async_hooks_only_in_an_async_chain(self):
+        """In a sync chain Django would wrap an async hook in async_to_sync."""
+
+        async def async_get_response(request):
+            pass
+
+        sync_mw = CsrfViewMiddleware(lambda request: None)
+        async_mw = CsrfViewMiddleware(async_get_response)
+        self.assertFalse(inspect.iscoroutinefunction(sync_mw.process_view))
+        self.assertTrue(inspect.iscoroutinefunction(async_mw.process_view))
+
+
+class DeployCheckTestCase(SimpleTestCase):
+    @override_settings(SECURE_HSTS_SECONDS=0, DEBUG=False)
+    def test_deploy_checks_see_our_middleware(self):
+        ids = {
+            message.id
+            for message in run_checks(include_deployment_checks=True)
+            if message.id.startswith("security.")
+        }
+        # Missing-middleware warnings stay away; checks that need the
+        # middleware present still run.
+        self.assertFalse(ids & {"security.W001", "security.W002", "security.W003"})
+        self.assertIn("security.W004", ids)

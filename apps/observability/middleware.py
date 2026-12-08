@@ -15,8 +15,8 @@ class PrometheusBeforeMiddleware(
 
 
 class PrometheusAfterMiddleware(InlineMiddleware, middleware.PrometheusAfterMiddleware):
-    async def process_view(self, request, view_func, *view_args, **view_kwargs):
+    async def aprocess_view(self, request, view_func, *view_args, **view_kwargs):
         return super().process_view(request, view_func, *view_args, **view_kwargs)
 
-    async def process_template_response(self, request, response):
+    async def aprocess_template_response(self, request, response):
         return super().process_template_response(request, response)

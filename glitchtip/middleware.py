@@ -44,6 +44,19 @@ class InlineMiddleware:
     untouched.
     """
 
+    # Django 6.2 sets async_capable = False on its own middleware (ticket
+    # #37177), which would run these in a thread held for the whole request.
+    async_capable = True
+
+    def __init__(self, get_response):
+        super().__init__(get_response)
+        # An async hook in a sync chain (WSGI, the sync test client) would be
+        # wrapped in async_to_sync, so the async variants are only bound here.
+        if self.async_mode:
+            for name in ("process_view", "process_template_response"):
+                if hasattr(self, f"a{name}"):
+                    setattr(self, name, getattr(self, f"a{name}"))
+
     def process_response_needs_thread(self, request, response):
         return False
 
@@ -99,7 +112,7 @@ class CsrfViewMiddleware(InlineMiddleware, csrf.CsrfViewMiddleware):
     disk, or render the failure template, so it keeps the thread.
     """
 
-    async def process_view(self, request, callback, callback_args, callback_kwargs):
+    async def aprocess_view(self, request, callback, callback_args, callback_kwargs):
         if request.method in ("GET", "HEAD", "OPTIONS", "TRACE") or getattr(
             callback, "csrf_exempt", False
         ):

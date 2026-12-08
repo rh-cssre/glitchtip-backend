@@ -90,8 +90,8 @@ class ASGIHandler(asgi.ASGIHandler):
         """Django 6.1's ``ASGIHandler.handle``, with the two hops made optional.
 
         Only the two ``signal_runs_inline`` / ``close_runs_inline`` branches
-        differ. ``test_asgi_handler`` fails when Django's copy changes, so this
-        one is re-read against it on upgrade.
+        differ. ``test_middleware.ASGIHandlerCopyTestCase`` fails when Django's
+        copy changes, so this one is re-read against it on upgrade.
         """
         try:
             body_file = await self.read_body(receive)

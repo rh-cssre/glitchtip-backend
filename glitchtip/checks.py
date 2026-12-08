@@ -6,13 +6,16 @@ foreign key fails at startup rather than in a request on a gated route.
 """
 
 from collections.abc import Iterator
+from functools import partial
 
+from django.conf import settings
 from django.core.checks import Error, Tags, register
 from django.core.exceptions import FieldError
 from django.db.models import Model
 from django.db.models.constants import LOOKUP_SEP
 from django.db.models.sql.datastructures import MultiJoin
 from django.db.models.sql.query import Query
+from django.utils.module_loading import import_string
 
 from apps.organizations_ext.models import Organization
 
@@ -121,3 +124,47 @@ def check_org_scoped_models(app_configs, **kwargs) -> list[Error]:
         for check in (check_org_field, check_undeleted_through)
         if (error := check(model))
     ]
+
+
+def _middleware_installed(dotted_path: str) -> bool:
+    base = import_string(dotted_path)
+    for path in settings.MIDDLEWARE:
+        middleware = import_string(path)
+        if isinstance(middleware, type) and issubclass(middleware, base):
+            return True
+    return False
+
+
+def recognize_middleware_subclasses():
+    """Let Django's deploy checks see glitchtip.middleware's subclasses.
+
+    Those checks look for Django's middleware by dotted path. Without this,
+    ``check --deploy`` reports the security, clickjacking and CSRF middleware
+    as missing, and skips the HSTS, SSL redirect and cookie checks that only
+    run when the middleware is present.
+    """
+    from django.core.checks.security import base, csrf, sessions
+
+    for module, helper, path in (
+        (base, "_security_middleware", "django.middleware.security.SecurityMiddleware"),
+        (
+            base,
+            "_xframe_middleware",
+            "django.middleware.clickjacking.XFrameOptionsMiddleware",
+        ),
+        (
+            base,
+            "_csp_middleware",
+            "django.middleware.csp.ContentSecurityPolicyMiddleware",
+        ),
+        (csrf, "_csrf_middleware", "django.middleware.csrf.CsrfViewMiddleware"),
+        (
+            sessions,
+            "_session_middleware",
+            "django.contrib.sessions.middleware.SessionMiddleware",
+        ),
+    ):
+        # A rename in Django only loses the warnings again; the test for this
+        # catches it.
+        if hasattr(module, helper):
+            setattr(module, helper, partial(_middleware_installed, path))

@@ -8,8 +8,11 @@ class GlitchtipConfig(AppConfig):
         # Imported for their import-time registrations: task_signals
         # connects the vtasks receivers, async_db registers the system
         # check that its recycling middleware is still wired up, and checks
-        # registers the org-scoped model check.
+        # registers the org-scoped model check and teaches Django's deploy checks
+        # about our middleware subclasses.
         from . import async_db, checks, task_signals  # noqa: F401
+
+        checks.recognize_middleware_subclasses()
 
         self._skip_hstore_oid_lookup()
 
