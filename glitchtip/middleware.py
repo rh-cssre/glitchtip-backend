@@ -38,14 +38,11 @@ class InlineMiddleware:
     """Mix in ahead of a ``MiddlewareMixin`` subclass to run it inline.
 
     Replaces ``MiddlewareMixin.__acall__`` with the same steps minus the
-    ``sync_to_async`` wrappers. ``process_request_needs_thread`` and
-    ``process_response_needs_thread`` let a subclass send one request's hook
-    to a thread when that request makes it do I/O. The sync ``__call__`` (WSGI
-    and the sync test client) is untouched.
+    ``sync_to_async`` wrappers. ``process_response_needs_thread`` lets a
+    subclass send one request's response hook to a thread when that request
+    makes it do I/O. The sync ``__call__`` (WSGI and the sync test client) is
+    untouched.
     """
-
-    def process_request_needs_thread(self, request):
-        return False
 
     def process_response_needs_thread(self, request, response):
         return False
@@ -53,10 +50,7 @@ class InlineMiddleware:
     async def __acall__(self, request):
         response = None
         if hasattr(self, "process_request"):
-            if self.process_request_needs_thread(request):
-                response = await sync_to_async(self.process_request)(request)
-            else:
-                response = self.process_request(request)
+            response = self.process_request(request)
         response = response or await self.get_response(request)
         if hasattr(self, "process_response"):
             if self.process_response_needs_thread(request, response):
