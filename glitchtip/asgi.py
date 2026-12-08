@@ -13,7 +13,6 @@ import os
 import re
 
 from django.conf import settings
-from django.core.asgi import get_asgi_application
 from django.urls import set_script_prefix
 
 from glitchtip.startup import print_startup_banner
@@ -21,6 +20,8 @@ from glitchtip.startup import print_startup_banner
 logger = logging.getLogger(__name__)
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "glitchtip.settings")
+
+from glitchtip.asgi_handler import get_asgi_application
 
 application = get_asgi_application()
 

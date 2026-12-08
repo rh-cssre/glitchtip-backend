@@ -74,7 +74,7 @@ class IngestDispatcher:
     def _get_ingest_app(self):
         """Lazily build the ingest ASGI handler with minimal middleware."""
         if self._ingest_app is None:
-            from django.core.handlers.asgi import ASGIHandler
+            from glitchtip.asgi_handler import ASGIHandler
 
             class IngestASGIHandler(ASGIHandler):
                 _middleware_chain = None
