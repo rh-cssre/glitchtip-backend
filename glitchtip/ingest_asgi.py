@@ -30,7 +30,7 @@ INGEST_MIDDLEWARE = [
     # Returns async DB connections and unclaims their aliases; without it
     # the second task to use an alias is refused. See glitchtip.async_db.
     "glitchtip.async_db.recycle_async_connections_middleware",
-    "django.middleware.security.SecurityMiddleware",
+    "glitchtip.middleware.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
 ]
 

@@ -744,27 +744,29 @@ if ENABLE_OBSERVABILITY_API:
 # Workaround https://github.com/korfuri/django-prometheus/issues/34
 PROMETHEUS_EXPORT_MIGRATIONS = False
 
+# Django's stock middleware, subclassed in glitchtip.middleware so it runs on
+# the event loop instead of costing a thread per request. Same behaviour.
 MIDDLEWARE = [
-    "django.middleware.security.SecurityMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    "glitchtip.middleware.SecurityMiddleware",
+    "glitchtip.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
-    "django.middleware.csp.ContentSecurityPolicyMiddleware",
-    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "glitchtip.middleware.ContentSecurityPolicyMiddleware",
+    "glitchtip.middleware.XFrameOptionsMiddleware",
 ]
 if DEBUG_TOOLBAR:
     MIDDLEWARE.append("debug_toolbar.middleware.DebugToolbarMiddleware")
 MIDDLEWARE += [
-    "django.middleware.common.CommonMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
-    "django.middleware.locale.LocaleMiddleware",
+    "glitchtip.middleware.CommonMiddleware",
+    "glitchtip.middleware.CsrfViewMiddleware",
+    "glitchtip.middleware.AuthenticationMiddleware",
+    "glitchtip.middleware.MessageMiddleware",
+    "glitchtip.middleware.LocaleMiddleware",
     "allauth_async.account.middleware.AsyncAccountMiddleware",
 ]
 
 if ENABLE_OBSERVABILITY_API:
-    MIDDLEWARE.insert(0, "django_prometheus.middleware.PrometheusBeforeMiddleware")
-    MIDDLEWARE.append("django_prometheus.middleware.PrometheusAfterMiddleware")
+    MIDDLEWARE.insert(0, "apps.observability.middleware.PrometheusBeforeMiddleware")
+    MIDDLEWARE.append("apps.observability.middleware.PrometheusAfterMiddleware")
 
 # django-async-backend 6.1 connects close_old_async_connections to
 # request_started / request_finished. That closes each request's async
