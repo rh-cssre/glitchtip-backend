@@ -1,8 +1,6 @@
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from asgiref.sync import sync_to_async
-from django.conf import settings
 from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import AnonymousUser
 from django.http import HttpRequest
@@ -33,11 +31,7 @@ class SessionAuth(BaseSessionAuth):
     """
 
     async def authenticate(self, request: HttpRequest, key: str | None) -> Auth | None:
-        if settings.SESSION_ENGINE == "django.contrib.sessions.backends.cache":
-            user_id = request.session.get(SESSION_KEY)
-        # Django DB backed sessions don't support async yet
-        else:
-            user_id = await sync_to_async(request.session.get)(SESSION_KEY)
+        user_id = await request.session.aget(SESSION_KEY)
         return Auth(int(user_id), "session") if user_id else None
 
 
