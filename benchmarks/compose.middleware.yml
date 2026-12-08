@@ -1,0 +1,49 @@
+# Stack for run_middleware_ab.sh. Code is baked into each arm's image (no bind
+# mounts), so the stack can run on a remote Docker/podman host. The web
+# service's image is the only thing that differs between arms.
+x-environment: &env
+  DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+  VALKEY_URL: redis://valkey:6379
+  SECRET_KEY: change_me
+  ENABLE_ORGANIZATION_CREATION: "true"
+  DEBUG: "false"
+  LOG_LEVEL: WARNING
+  EMAIL_BACKEND: "django.core.mail.backends.console.EmailBackend"
+  VTASKS_CONCURRENCY: "${VTASKS_CONCURRENCY:-12}"
+  DATABASE_POOL_MIN_SIZE: "${DATABASE_POOL_MIN_SIZE:-5}"
+  DATABASE_POOL_MAX_SIZE: "${DATABASE_POOL_MAX_SIZE:-40}"
+
+services:
+  postgres:
+    image: docker.io/library/postgres:18
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: "trust"
+    command: ["postgres", "-c", "max_connections=300", "-c", "max_locks_per_transaction=512"]
+    cpus: "${PG_CPUS:-3}"
+    mem_limit: 4g
+  valkey:
+    image: docker.io/valkey/valkey:9
+    cpus: 1
+    mem_limit: 512m
+  web:
+    image: "${WEB_IMAGE:-amw-bench-b}"
+    user: root
+    command: >
+      bash -c "
+        python manage.py migrate --no-input --skip-checks >/dev/null &&
+        python manage.py maintain_partitions >/dev/null &&
+        DEBUG=true python manage.py bootstrap_dev >/dev/null 2>&1;
+        exec granian --interface asgi glitchtip.asgi:application --host 0.0.0.0 --port 8000 --workers 1 --log-level warning --no-ws
+      "
+    depends_on: [postgres, valkey]
+    environment: *env
+    cpus: "${WEB_CPUS:-1}"
+    mem_limit: 3g
+  bench:
+    image: "${BENCH_IMAGE:-amw-bench-b}"
+    user: root
+    depends_on: [web]
+    working_dir: /code
+    entrypoint: ["sleep", "infinity"]
+    cpus: "${BENCH_CPUS:-3}"
+    mem_limit: 1g
