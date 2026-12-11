@@ -52,6 +52,7 @@ dependencies = [
     # Matches Django major/minor
     "django-async-backend>=6.1,<6.2",
     "opentelemetry-proto~=1.0",
+    "azure-identity~=1.27",
 ]
 
 [dependency-groups]

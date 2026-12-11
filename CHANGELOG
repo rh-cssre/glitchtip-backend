@@ -1,3 +1,7 @@
+# 7.1.0 (Unreleased)
+
+- Feat: Authenticate to Azure Blob storage with a managed identity instead of an account key. Set `AZURE_USE_MANAGED_IDENTITY=true` together with `DEFAULT_FILE_STORAGE=storages.backends.azure_storage.AzureStorage`, `AZURE_ACCOUNT_NAME` and `AZURE_CONTAINER`, and leave `AZURE_ACCOUNT_KEY` unset. GlitchTip uses `DefaultAzureCredential`, which covers AKS workload identity and system- or user-assigned managed identity; set `AZURE_CLIENT_ID` to pick a user-assigned one. The identity needs the Storage Blob Data Contributor role on the container. When the flag is set with a non-Azure storage backend, without `AZURE_ACCOUNT_NAME`, or together with `AZURE_ACCOUNT_KEY`, GlitchTip logs a `RuntimeWarning` at startup naming the variable and does not use the managed identity.
+
 # 7.0.1
 
 - Security: Account email links (confirmation, password reset) are built from `GLITCHTIP_URL` instead of the request's `Host` header. With the default `ALLOWED_HOSTS=*`, a password reset requested with a forged `Host` sent the victim a reset link, key included, pointing at that host.

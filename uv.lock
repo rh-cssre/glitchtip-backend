@@ -428,6 +428,22 @@ wheels = [
 ]
 
 [[package]]
+name = "azure-identity"
+version = "1.27.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "azure-core" },
+    { name = "cryptography" },
+    { name = "msal" },
+    { name = "msal-extensions" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d9/39/c0fe0bf8ebcae3dfbd2490718a0a427b5c625f6b81dadad022c38a2f0cc7/azure_identity-1.27.1.tar.gz", hash = "sha256:27f2bab0b12b159128ea9d8c3b4afeb4b15254f042d8935f031f953b27454e23", size = 335193, upload-time = "2026-12-01T18:06:44.605Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/63/d9/30dc4648e8655a1c8bc8961f03e26bb486970a87feb48e8fff0e63630deb/azure_identity-1.27.1-py3-none-any.whl", hash = "sha256:a6b87817ee08c59e79bc082698b247ab26ee9db368322437acb623fb29b21b13", size = 204086, upload-time = "2026-12-01T18:06:46.773Z" },
+]
+
+[[package]]
 name = "azure-storage-blob"
 version = "12.30.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1507,6 +1523,7 @@ dependencies = [
     { name = "anonymizeip" },
     { name = "arro3-core" },
     { name = "arro3-io" },
+    { name = "azure-identity" },
     { name = "boto3" },
     { name = "django" },
     { name = "django-allauth-async", extra = ["mfa", "socialaccount"] },
@@ -1568,6 +1585,7 @@ requires-dist = [
     { name = "anonymizeip", specifier = "~=1.0" },
     { name = "arro3-core", specifier = "~=0.8" },
     { name = "arro3-io", specifier = "~=0.8" },
+    { name = "azure-identity", specifier = "~=1.27" },
     { name = "boto3", specifier = "~=1.34" },
     { name = "django", specifier = ">=6.1,<6.2" },
     { name = "django-allauth-async", extras = ["mfa", "socialaccount"], specifier = "==65.23.0.1" },
@@ -2530,6 +2548,32 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/00/28/2a135e8d5e5a5a597720e17b5372928eecb6c7855bd650f7222d88763e09/model_bakery_async-1.25.0.1.tar.gz", hash = "sha256:b1f99fd57f21f1fbc75859a113aa1e2507eb4a09971d4340fbad09ad0e399e6b", size = 34436, upload-time = "2026-12-02T18:01:22.317Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a2/37/50e853924bc0f9ce152ec1c8e1c471b3a0f43d500507539c4ab3bc95fc91/model_bakery_async-1.25.0.1-py3-none-any.whl", hash = "sha256:7ef7c307c80f7076379212229300799cf56bb0283c6df067f38caaf111dce4b4", size = 35632, upload-time = "2026-12-02T18:01:21.328Z" },
+]
+
+[[package]]
+name = "msal"
+version = "1.40.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "pyjwt", extra = ["crypto"] },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/21/9b/7c34f85a1a78d47789af7005597f7ab711e1ec8fc0bc5f0e2ddf3c5a2ad5/msal-1.40.0.tar.gz", hash = "sha256:333d1bd95a4cf81034b187b96077db46d7e501a2e4eb3ccad10e3d842ea92b8b", size = 238048, upload-time = "2026-12-09T18:49:35.084Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/69/aa/2f2776e660616478eb381988be8b401cce9fc2847d0cb192118298a2ef90/msal-1.40.0-py3-none-any.whl", hash = "sha256:1ba3f419ef75ae01a5367ef4c582bbfc2ee89997446ade053cb2da74aaa58760", size = 137626, upload-time = "2026-12-09T18:49:36.647Z" },
+]
+
+[[package]]
+name = "msal-extensions"
+version = "1.3.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "msal" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/01/99/5d239b6156eddf761a636bded1118414d161bd6b7b37a9335549ed159396/msal_extensions-1.3.1.tar.gz", hash = "sha256:c5b0fd10f65ef62b5f1d62f4251d51cbcaf003fcedae8c91b040a488614be1a4", size = 23315, upload-time = "2025-03-14T23:51:03.902Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/5e/75/bd9b7bb966668920f06b200e84454c8f3566b102183bc55c5473d96cb2b9/msal_extensions-1.3.1-py3-none-any.whl", hash = "sha256:96d3de4d034504e969ac5e85bae8106c8373b5c6568e4c8fa7af2eca9dbe6bca", size = 20583, upload-time = "2025-03-14T23:51:03.016Z" },
 ]
 
 [[package]]
