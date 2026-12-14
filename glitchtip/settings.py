@@ -37,6 +37,7 @@ env = environ.FileAwareEnv(
     AWS_S3_VERIFY=(str, None),
     AZURE_ACCOUNT_NAME=(str, None),
     AZURE_ACCOUNT_KEY=(str, None),
+    AZURE_USE_MANAGED_IDENTITY=(bool, False),
     AZURE_CONTAINER=(str, None),
     AZURE_URL_EXPIRATION_SECS=(int, None),
     GS_BUCKET_NAME=(str, None),
@@ -1402,6 +1403,36 @@ if AWS_S3_ENDPOINT_URL:
 else:
     MEDIA_URL = "media/"
 MEDIA_ROOT = env.str("MEDIA_ROOT", "")
+
+# Authenticate to Azure Blob storage with the pod's or VM's identity instead of
+# AZURE_ACCOUNT_KEY. Covers AKS workload identity and system- or user-assigned
+# managed identity; set AZURE_CLIENT_ID to pick a user-assigned one. The
+# identity needs the Storage Blob Data Contributor role on the container.
+AZURE_USE_MANAGED_IDENTITY = env("AZURE_USE_MANAGED_IDENTITY")
+if AZURE_USE_MANAGED_IDENTITY:
+    _azure_identity_problem = None
+    if "azure" not in str(STORAGES["default"]["BACKEND"]).lower():
+        _azure_identity_problem = (
+            "AZURE_USE_MANAGED_IDENTITY is ignored: DEFAULT_FILE_STORAGE is "
+            "not the Azure backend, so files do not go to Azure at all. Set "
+            "DEFAULT_FILE_STORAGE=storages.backends.azure_storage.AzureStorage."
+        )
+    elif not AZURE_ACCOUNT_NAME:
+        _azure_identity_problem = (
+            "AZURE_USE_MANAGED_IDENTITY is ignored: AZURE_ACCOUNT_NAME is "
+            "empty, so uploads to Azure would fail."
+        )
+    elif AZURE_ACCOUNT_KEY:
+        _azure_identity_problem = (
+            "AZURE_USE_MANAGED_IDENTITY is ignored: AZURE_ACCOUNT_KEY is also "
+            "set and django-storages uses the key first. Unset one of them."
+        )
+    if _azure_identity_problem:
+        warnings.warn(_azure_identity_problem, RuntimeWarning, stacklevel=2)
+    else:
+        from azure.identity import DefaultAzureCredential
+
+        AZURE_TOKEN_CREDENTIAL = DefaultAzureCredential()
 
 STATICFILES_DIRS = [
     "assets",

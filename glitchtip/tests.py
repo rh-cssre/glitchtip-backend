@@ -1355,6 +1355,9 @@ json.dump({
     ),
     "sslmode": settings.DATABASES["default"]["OPTIONS"].get("sslmode", "absent"),
     "password": settings.DATABASES["default"].get("PASSWORD", "absent"),
+    "azure_credential": type(
+        getattr(settings, "AZURE_TOKEN_CREDENTIAL", None)
+    ).__name__,
 }, __import__("sys").stdout)
 """
 
@@ -1748,6 +1751,55 @@ def _load_deploy_settings(
 
 def _parse_deploy_report(stdout: str) -> dict[str, str]:
     return dict(line.split(" ", 1) for line in stdout.strip().splitlines() if line)
+
+
+class AzureManagedIdentityConfigTestCase(TestCase):
+    """AZURE_USE_MANAGED_IDENTITY -> AZURE_TOKEN_CREDENTIAL, at settings-import
+    time, in a fresh interpreter for the same reason as the IAM tests above."""
+
+    AZURE_ENV = {
+        "DEFAULT_FILE_STORAGE": "storages.backends.azure_storage.AzureStorage",
+        "AZURE_ACCOUNT_NAME": "glitchtip",
+        "AZURE_CONTAINER": "uploads",
+        "AZURE_USE_MANAGED_IDENTITY": "true",
+    }
+
+    def _probe(self, extra_env: dict) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-c", _SETTINGS_PROBE],
+            capture_output=True,
+            text=True,
+            env={**CacheConfigTestCase.BASE_ENV, **extra_env},
+            timeout=30,
+            check=False,
+        )
+
+    def test_enabled_wires_the_credential(self):
+        for env, expected in [
+            ({}, "NoneType"),
+            (self.AZURE_ENV, "DefaultAzureCredential"),
+        ]:
+            with self.subTest(expected=expected):
+                result = self._probe(env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                info = json.loads(result.stdout.strip().splitlines()[-1])
+                self.assertEqual(info["azure_credential"], expected)
+
+    def test_a_flag_that_would_do_nothing_warns(self):
+        for override, named in [
+            ({"DEFAULT_FILE_STORAGE": ""}, "DEFAULT_FILE_STORAGE"),
+            ({"AZURE_ACCOUNT_NAME": ""}, "AZURE_ACCOUNT_NAME"),
+            ({"AZURE_ACCOUNT_KEY": "secret"}, "AZURE_ACCOUNT_KEY"),
+        ]:
+            with self.subTest(named=named):
+                result = self._probe({**self.AZURE_ENV, **override})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertRegex(
+                    result.stderr,
+                    rf"RuntimeWarning: AZURE_USE_MANAGED_IDENTITY .*{named}",
+                )
+                info = json.loads(result.stdout.strip().splitlines()[-1])
+                self.assertEqual(info["azure_credential"], "NoneType")
 
 
 class PersistentConnectionsTests(SimpleTestCase):
