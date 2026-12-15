@@ -30,7 +30,7 @@ INGEST_MIDDLEWARE = [
     # Returns async DB connections and unclaims their aliases; without it
     # the second task to use an alias is refused. See glitchtip.async_db.
     "glitchtip.async_db.recycle_async_connections_middleware",
-    "django.middleware.security.SecurityMiddleware",
+    "glitchtip.middleware.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
 ]
 
@@ -74,7 +74,7 @@ class IngestDispatcher:
     def _get_ingest_app(self):
         """Lazily build the ingest ASGI handler with minimal middleware."""
         if self._ingest_app is None:
-            from django.core.handlers.asgi import ASGIHandler
+            from glitchtip.asgi_handler import ASGIHandler
 
             class IngestASGIHandler(ASGIHandler):
                 _middleware_chain = None
