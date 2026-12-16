@@ -1,5 +1,4 @@
 import logging
-import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -11,7 +10,6 @@ from django.db import models
 from django.db.models import Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
-from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
 
 from apps.difs.models import DebugInformationFile
@@ -25,7 +23,11 @@ from apps.sourcecode.models import DebugSymbolBundle
 from apps.stripe.utils import billing_window, compute_cycle_n_ago, has_metered_window
 from apps.uptime.models import UptimeCheckHourlyStatistic
 from glitchtip.base_models import OrgScopedModel
-from glitchtip.model_utils import random_slug_suffixes, set_unique_slug
+from glitchtip.model_utils import (
+    ALL_DIGITS_SLUG,
+    random_slug_suffixes,
+    set_unique_slug,
+)
 
 from .constants import OrganizationUserRole
 
@@ -238,9 +240,28 @@ async def get_current_period_dates(
     )
 
 
-# An all-digit path segment is reserved for an organization id, so a slug may
-# never be one; otherwise ``/organizations/42/`` could name two organizations.
-ALL_DIGITS_SLUG = r"^[0-9]+$"
+# Top-level routes of the web app and the server.
+RESERVED_ORGANIZATION_SLUGS = (
+    "login",
+    "register",
+    "app",
+    "profile",
+    "organizations",
+    "settings",
+    "issues",
+    "performance",
+    "_health",
+    "rest-auth",
+    "api",
+    "accept",
+    "stripe",
+    "admin",
+    "status_page",
+    "__debug__",
+    # /login/<org slug> is the per-organization login page; "finalize"
+    # would shadow the /login/finalize social-auth callback route.
+    "finalize",
+)
 
 
 class Organization(OrgScopedModel, models.Model):
@@ -358,7 +379,11 @@ class Organization(OrgScopedModel, models.Model):
         if not self.pk:
             new = True
         set_unique_slug(
-            self, self.base_slug(), random_slug_suffixes(), kwargs.get("update_fields")
+            self,
+            self.name,
+            suffixes=random_slug_suffixes(),
+            reserved=RESERVED_ORGANIZATION_SLUGS,
+            update_fields=kwargs.get("update_fields"),
         )
         super().save(*args, **kwargs)
         if new:
@@ -376,37 +401,6 @@ class Organization(OrgScopedModel, models.Model):
         """Actually delete the organization and all related data from the DB."""
         super().delete(*args, **kwargs)
         clear_metrics_cache()
-
-    def base_slug(self) -> str:
-        reserved_words = [
-            "login",
-            "register",
-            "app",
-            "profile",
-            "organizations",
-            "settings",
-            "issues",
-            "performance",
-            "_health",
-            "rest-auth",
-            "api",
-            "accept",
-            "stripe",
-            "admin",
-            "status_page",
-            "__debug__",
-            # /login/<org slug> is the per-organization login page; "finalize"
-            # would shadow the /login/finalize social-auth callback route.
-            "finalize",
-        ]
-        # Truncate and strip here, as the field would afterwards, so the check
-        # below sees the final slug: cutting "1…1-x" at max_length can leave
-        # only digits, and cutting "1…1-1" can drop the suffix.
-        max_length = self._meta.get_field("slug").max_length
-        slug = slugify(self.name)[:max_length].strip("-")
-        if slug in reserved_words or re.fullmatch(ALL_DIGITS_SLUG, slug):
-            return slug[: max_length - 2] + "-1"
-        return slug
 
     def add_user(self, user, role=OrganizationUserRole.MEMBER):
         """
@@ -554,35 +548,6 @@ class OrganizationOwner(models.Model):
 
     def __str__(self):
         return f"{self.organization}: {self.organization_user}"
-
-
-class OrganizationInvitation(models.Model):
-    """Unused: invitations are pending OrganizationUser rows. Kept until the
-    table is dropped."""
-
-    guid = models.UUIDField(editable=False)
-    invitee_identifier = models.CharField(
-        max_length=1000,
-        help_text=_(
-            "The contact identifier for the invitee, email, phone number,"
-            " social media handle, etc."
-        ),
-    )
-    invited_by = models.ForeignKey(
-        "users.User",
-        on_delete=models.CASCADE,
-        related_name="%(app_label)s_%(class)s_sent_invitations",
-    )
-    invitee = models.ForeignKey(
-        "users.User",
-        null=True,
-        blank=True,
-        on_delete=models.CASCADE,
-        related_name="%(app_label)s_%(class)s_invitations",
-    )
-    organization = models.ForeignKey(
-        Organization, on_delete=models.CASCADE, related_name="organization_invites"
-    )
 
 
 class OrganizationSocialApp(models.Model):

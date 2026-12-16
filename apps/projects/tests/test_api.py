@@ -4,6 +4,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from apps.organizations_ext.constants import OrganizationUserRole
+from apps.uptime.models import StatusPage
 
 from ..models import Project, ProjectKey
 
@@ -366,6 +367,16 @@ class TeamProjectsAPITestCase(TestCase):
         )
         self.assertEqual(deleted.slug, "api")
         self.assertEqual(project.slug, "api-2")
+
+    async def test_slug_is_never_only_digits(self):
+        project = await Project.objects.acreate(
+            name="2024", organization=self.organization
+        )
+        status_page = await StatusPage.objects.acreate(
+            name="2024", organization=self.organization, is_public=False
+        )
+        self.assertEqual(project.slug, "2024-1")
+        self.assertEqual(status_page.slug, "2024-1")
 
     async def test_projects_api_project_has_team(self):
         """

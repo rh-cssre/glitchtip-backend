@@ -7,7 +7,6 @@ from django.db import models
 from django.db.models import F
 from django.db.models.fields.json import KeyTransform
 from django.urls import reverse
-from django.utils.text import slugify
 
 from glitchtip.base_models import CreatedModel, OrgScopedModel
 from glitchtip.model_utils import numbered_slug_suffixes, set_unique_slug
@@ -346,9 +345,9 @@ class StatusPage(OrgScopedModel, CreatedModel):
     def save(self, *args, **kwargs):
         set_unique_slug(
             self,
-            slugify(self.name),
-            numbered_slug_suffixes(),
-            kwargs.get("update_fields"),
+            self.name,
+            suffixes=numbered_slug_suffixes(),
+            update_fields=kwargs.get("update_fields"),
             organization_id=self.organization_id,
         )
         super().save(*args, **kwargs)

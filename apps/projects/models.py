@@ -6,7 +6,6 @@ from django.core.validators import MaxValueValidator
 from django.db import models
 from django.db.models import Count, Q, QuerySet
 from django.db.models.functions import Cast
-from django.utils.text import slugify
 
 from apps.observability.utils import clear_metrics_cache
 from glitchtip.base_models import (
@@ -94,9 +93,10 @@ class Project(OrgScopedModel, CreatedModel, SoftDeleteModel):
             first = True
         set_unique_slug(
             self,
-            self.base_slug(),
-            numbered_slug_suffixes(),
-            kwargs.get("update_fields"),
+            self.name,
+            suffixes=numbered_slug_suffixes(),
+            reserved=RESERVED_PROJECT_SLUGS,
+            update_fields=kwargs.get("update_fields"),
             organization_id=self.organization_id,
         )
         super().save(*args, **kwargs)
@@ -121,12 +121,6 @@ class Project(OrgScopedModel, CreatedModel, SoftDeleteModel):
         """
         super().force_delete(*args, **kwargs)
         clear_metrics_cache()
-
-    def base_slug(self) -> str:
-        slug = slugify(self.name)
-        if slug in RESERVED_PROJECT_SLUGS:
-            slug += "-1"
-        return slug
 
 
 class ProjectCounter(models.Model):
