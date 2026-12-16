@@ -33,7 +33,6 @@ from glitchtip.checks import (
     check_undeleted_through,
     registered_models,
 )
-from glitchtip.test_utils import generators  # noqa: F401
 
 
 class OrgScopedModelDeclarationTestCase(SimpleTestCase):
@@ -271,7 +270,7 @@ class _Id(Schema):
 
 
 def _set_slug(obj, slug: str):
-    """``AutoSlugField`` regenerates on insert, so a slug has to land after it."""
+    """``save()`` regenerates the slug on insert, so a slug has to land after it."""
     type(obj).objects.filter(pk=obj.pk).update(slug=slug)
     obj.slug = slug
     return obj

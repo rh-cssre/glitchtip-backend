@@ -11,7 +11,7 @@ from model_bakery import baker
 
 from .. import api
 from ..constants import OrganizationUserRole
-from ..invitation_backend import InvitationTokenGenerator
+from ..invites import InvitationTokenGenerator
 from ..models import OrganizationOwner, OrganizationUser
 
 

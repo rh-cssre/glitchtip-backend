@@ -3,8 +3,6 @@ from django.test import TestCase
 from model_bakery import baker
 from prometheus_client import REGISTRY, Metric
 
-from glitchtip.test_utils import generators  # noqa: F401
-
 from .metrics import update_metrics
 from .utils import clear_metrics_cache
 

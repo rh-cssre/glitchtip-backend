@@ -2,7 +2,6 @@
 
 import django.core.validators
 import django.db.models.deletion
-import django_extensions.db.fields
 import glitchtip.model_utils
 import psql_partition.backend.migrations.operations.create_partitioned_model
 import psql_partition.manager.manager
@@ -51,11 +50,7 @@ class Migration(migrations.Migration):
                 ),
                 (
                     "slug",
-                    django_extensions.db.fields.AutoSlugField(
-                        blank=True,
-                        editable=False,
-                        populate_from=["name", "organization_id"],
-                    ),
+                    models.SlugField(blank=True, editable=False),
                 ),
                 ("name", models.CharField(max_length=64)),
                 ("created", models.DateTimeField(auto_now_add=True, db_index=True)),

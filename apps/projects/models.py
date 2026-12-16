@@ -7,7 +7,6 @@ from django.db import models
 from django.db.models import Count, Q, QuerySet
 from django.db.models.functions import Cast
 from django.utils.text import slugify
-from django_extensions.db.fields import AutoSlugField
 
 from apps.observability.utils import clear_metrics_cache
 from glitchtip.base_models import (
@@ -17,6 +16,7 @@ from glitchtip.base_models import (
     SoftDeleteManager,
     SoftDeleteModel,
 )
+from glitchtip.model_utils import numbered_slug_suffixes, set_unique_slug
 
 # The web app routes settings/projects/new to its create-project page.
 RESERVED_PROJECT_SLUGS = ("new",)
@@ -35,7 +35,7 @@ class Project(OrgScopedModel, CreatedModel, SoftDeleteModel):
 
     org_field = "organization_id"
 
-    slug = AutoSlugField(populate_from=["name", "organization_id"], max_length=50)
+    slug = models.SlugField(blank=True, editable=False)
     name = models.CharField(max_length=64)
     organization = models.ForeignKey(
         "organizations_ext.Organization",
@@ -92,6 +92,13 @@ class Project(OrgScopedModel, CreatedModel, SoftDeleteModel):
         first = False
         if not self.pk:
             first = True
+        set_unique_slug(
+            self,
+            self.base_slug(),
+            numbered_slug_suffixes(),
+            kwargs.get("update_fields"),
+            organization_id=self.organization_id,
+        )
         super().save(*args, **kwargs)
         if first:
             clear_metrics_cache()
@@ -115,16 +122,10 @@ class Project(OrgScopedModel, CreatedModel, SoftDeleteModel):
         super().force_delete(*args, **kwargs)
         clear_metrics_cache()
 
-    def slugify_function(self, content):
-        """
-        Make the slug the project name. Validate uniqueness with both name and org id.
-        This works because when it runs on organization_id it returns an empty string.
-        """
-        slug = ""
-        if isinstance(content, str):
-            slug = slugify(self.name)
-            if slug in RESERVED_PROJECT_SLUGS:
-                slug += "-1"
+    def base_slug(self) -> str:
+        slug = slugify(self.name)
+        if slug in RESERVED_PROJECT_SLUGS:
+            slug += "-1"
         return slug
 
 

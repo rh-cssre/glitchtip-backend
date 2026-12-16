@@ -7,9 +7,10 @@ from django.db import models
 from django.db.models import F
 from django.db.models.fields.json import KeyTransform
 from django.urls import reverse
-from django_extensions.db.fields import AutoSlugField
+from django.utils.text import slugify
 
 from glitchtip.base_models import CreatedModel, OrgScopedModel
+from glitchtip.model_utils import numbered_slug_suffixes, set_unique_slug
 from glitchtip.partition_manager import UUID7Helper
 
 from .constants import (
@@ -329,7 +330,7 @@ class StatusPage(OrgScopedModel, CreatedModel):
         help_text="When true, the status page URL is publicly accessible"
     )
     name = models.CharField(max_length=200)
-    slug = AutoSlugField(populate_from=["name"], max_length=200)
+    slug = models.SlugField(max_length=200, blank=True, editable=False)
     monitors = models.ManyToManyField(Monitor, blank=True)
 
     class Meta:
@@ -341,6 +342,16 @@ class StatusPage(OrgScopedModel, CreatedModel):
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        set_unique_slug(
+            self,
+            slugify(self.name),
+            numbered_slug_suffixes(),
+            kwargs.get("update_fields"),
+            organization_id=self.organization_id,
+        )
+        super().save(*args, **kwargs)
 
     def get_absolute_url(self):
         return reverse("status-page-detail", args=[self.organization.slug, self.slug])

@@ -22,7 +22,7 @@ class ProjectResource(resources.ModelResource):
         fields = ("id", "created", "slug", "name", "organization", "platform")
 
     def do_instance_save(self, instance, is_create):
-        # AutoSlugField rebuilds the slug from the name on insert; keep the imported one.
+        # save() rebuilds the slug from the name on insert; keep the imported one.
         slug = instance.slug
         instance.save()
         if (

@@ -1,5 +1,7 @@
 import logging
+import random
 import re
+import string
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -13,15 +15,6 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
-from organizations.abstract import SharedBaseModel
-from organizations.base import (
-    OrganizationBase,
-    OrganizationInvitationBase,
-    OrganizationOwnerBase,
-    OrganizationUserBase,
-)
-from organizations.managers import OrgManager
-from organizations.signals import owner_changed
 
 from apps.difs.models import DebugInformationFile
 from apps.observability.utils import clear_metrics_cache
@@ -34,15 +27,11 @@ from apps.sourcecode.models import DebugSymbolBundle
 from apps.stripe.utils import billing_window, compute_cycle_n_ago, has_metered_window
 from apps.uptime.models import UptimeCheckHourlyStatistic
 from glitchtip.base_models import OrgScopedModel
+from glitchtip.model_utils import MAX_SLUG_ATTEMPTS, set_unique_slug
 
 from .constants import OrganizationUserRole
-from .fields import OrganizationSlugField
 
 logger = logging.getLogger(__name__)
-
-
-class OrganizationManager(OrgManager):
-    pass
 
 
 # Billed weight per raw category (uptime/logs are weighted 0.1: 10 raw = 1 billed).
@@ -256,15 +245,29 @@ async def get_current_period_dates(
 ALL_DIGITS_SLUG = r"^[0-9]+$"
 
 
-class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
+def random_slug_suffixes():
+    """``-`` and random characters, one longer each time, from two."""
+    for length in range(2, MAX_SLUG_ATTEMPTS):
+        yield "-" + "".join(
+            random.choices(string.ascii_lowercase + string.digits, k=length)
+        )
+
+
+class Organization(OrgScopedModel, models.Model):
     org_field = "id"
 
     id = models.AutoField(primary_key=True)  # BIGINT is unnecessary
-    slug = OrganizationSlugField(
+    name = models.CharField(max_length=200, help_text=_("The name of the organization"))
+    is_active = models.BooleanField(default=True)
+    created = models.DateTimeField(default=timezone.now, editable=False)
+    modified = models.DateTimeField(auto_now=True)
+    users = models.ManyToManyField(
+        "users.User",
+        through="OrganizationUser",
+        related_name="%(app_label)s_%(class)s",
+    )
+    slug = models.SlugField(
         max_length=200,
-        blank=False,
-        editable=True,
-        populate_from="name",
         unique=True,
         validators=[
             RegexValidator(
@@ -349,9 +352,7 @@ class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
     )
     is_deleted = models.BooleanField(default=False)
 
-    objects = OrganizationManager()
-
-    class Meta(SharedBaseModel.Meta):
+    class Meta:
         constraints = [
             models.CheckConstraint(
                 condition=~Q(slug__regex=ALL_DIGITS_SLUG),
@@ -359,10 +360,16 @@ class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
             ),
         ]
 
+    def __str__(self):
+        return self.name
+
     def save(self, *args, **kwargs):
         new = False
         if not self.pk:
             new = True
+        set_unique_slug(
+            self, self.base_slug(), random_slug_suffixes(), kwargs.get("update_fields")
+        )
         super().save(*args, **kwargs)
         if new:
             clear_metrics_cache()
@@ -380,7 +387,7 @@ class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
         super().delete(*args, **kwargs)
         clear_metrics_cache()
 
-    def slugify_function(self, content):
+    def base_slug(self) -> str:
         reserved_words = [
             "login",
             "register",
@@ -406,7 +413,7 @@ class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
         # below sees the final slug: cutting "1…1-x" at max_length can leave
         # only digits, and cutting "1…1-1" can drop the suffix.
         max_length = self._meta.get_field("slug").max_length
-        slug = slugify(content)[:max_length].strip("-")
+        slug = slugify(self.name)[:max_length].strip("-")
         if slug in reserved_words or re.fullmatch(ALL_DIGITS_SLUG, slug):
             return slug[: max_length - 2] + "-1"
         return slug
@@ -418,11 +425,11 @@ class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
         users_count = self.users.all().count()
         if users_count == 0:
             role = OrganizationUserRole.OWNER
-        # super() sends user_added before the owner record below exists;
-        # receivers must not rely on self.owner for the first user.
-        org_user = super().add_user(user, role=role)
+        org_user = OrganizationUser.objects.create(
+            user=user, organization=self, role=role
+        )
         if users_count == 0:
-            self._org_owner_model.objects.create(
+            OrganizationOwner.objects.create(
                 organization=self, organization_user=org_user
             )
         return org_user
@@ -432,9 +439,11 @@ class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
         users_count = await self.users.acount()
         if users_count == 0:
             role = OrganizationUserRole.OWNER
-        org_user = await super().aadd_user(user, role=role)
+        org_user = await OrganizationUser.objects.acreate(
+            user=user, organization=self, role=role
+        )
         if users_count == 0:
-            await self._org_owner_model.objects.acreate(
+            await OrganizationOwner.objects.acreate(
                 organization=self, organization_user=org_user
             )
         return org_user
@@ -456,7 +465,7 @@ class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
         try:
             billing_contact = self.owner.organization_user.user
             return billing_contact.email
-        except self._org_owner_model.DoesNotExist:
+        except OrganizationOwner.DoesNotExist:
             logger.warning(
                 "Organization %s (id=%s) has no OrganizationOwner. "
                 "This indicates a data integrity issue.",
@@ -477,24 +486,16 @@ class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
         """
         Changes ownership of an organization.
         """
-        old_owner = self.owner.organization_user
         self.owner.organization_user = new_owner
         self.owner.save()
-
-        owner_changed.send(sender=self, old=old_owner, new=new_owner)
 
     async def achange_owner(self, new_owner):
         """Async version of ``change_owner``."""
         # Fetch the owner explicitly; the lazy ``self.owner`` accessor would
         # raise SynchronousOnlyOperation when not already loaded.
-        owner = await self._org_owner_model.objects.select_related(
-            "organization_user"
-        ).aget(organization=self)
-        old_owner = owner.organization_user
+        owner = await OrganizationOwner.objects.aget(organization=self)
         owner.organization_user = new_owner
         await owner.asave()
-
-        await owner_changed.asend(sender=self, old=old_owner, new=new_owner)
 
     def is_owner(self, user):
         """
@@ -503,9 +504,14 @@ class Organization(OrgScopedModel, SharedBaseModel, OrganizationBase):
         return self.owner.organization_user.user == user
 
 
-class OrganizationUser(OrgScopedModel, SharedBaseModel, OrganizationUserBase):
+class OrganizationUser(OrgScopedModel, models.Model):
     org_field = "organization_id"
 
+    created = models.DateTimeField(default=timezone.now, editable=False)
+    modified = models.DateTimeField(auto_now=True)
+    organization = models.ForeignKey(
+        Organization, on_delete=models.CASCADE, related_name="organization_users"
+    )
     user = models.ForeignKey(
         "users.User",
         blank=True,
@@ -518,12 +524,12 @@ class OrganizationUser(OrgScopedModel, SharedBaseModel, OrganizationUserBase):
         blank=True, null=True, help_text="Email for pending invite"
     )
 
-    class Meta(OrganizationOwnerBase.Meta):
+    class Meta:
         unique_together = (("user", "organization"), ("email", "organization"))
 
-    def __str__(self, *args, **kwargs):
+    def __str__(self):
         if self.user:
-            return super().__str__(*args, **kwargs)
+            return f"{self.user} {self.organization.name}"
         return self.email
 
     def get_email(self):
@@ -548,12 +554,45 @@ class OrganizationUser(OrgScopedModel, SharedBaseModel, OrganizationUserBase):
         return not self.pending
 
 
-class OrganizationOwner(OrganizationOwnerBase):
+class OrganizationOwner(models.Model):
     """Only usage is for billing contact currently"""
 
+    organization = models.OneToOneField(
+        Organization, on_delete=models.CASCADE, related_name="owner"
+    )
+    organization_user = models.OneToOneField(OrganizationUser, on_delete=models.CASCADE)
 
-class OrganizationInvitation(OrganizationInvitationBase):
-    """Required to exist for django-organizations"""
+    def __str__(self):
+        return f"{self.organization}: {self.organization_user}"
+
+
+class OrganizationInvitation(models.Model):
+    """Unused: invitations are pending OrganizationUser rows. Kept until the
+    table is dropped."""
+
+    guid = models.UUIDField(editable=False)
+    invitee_identifier = models.CharField(
+        max_length=1000,
+        help_text=_(
+            "The contact identifier for the invitee, email, phone number,"
+            " social media handle, etc."
+        ),
+    )
+    invited_by = models.ForeignKey(
+        "users.User",
+        on_delete=models.CASCADE,
+        related_name="%(app_label)s_%(class)s_sent_invitations",
+    )
+    invitee = models.ForeignKey(
+        "users.User",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="%(app_label)s_%(class)s_invitations",
+    )
+    organization = models.ForeignKey(
+        Organization, on_delete=models.CASCADE, related_name="organization_invites"
+    )
 
 
 class OrganizationSocialApp(models.Model):

@@ -11,8 +11,6 @@ dependencies = [
     "django-allauth-async[mfa,socialaccount]==65.23.0.1",
     "django-cors-headers~=4.0",
     "django-environ~=0.11",
-    "django-extensions~=4.0",
-    "django-organizations~=2.7",
     "django-storages[boto3,azure,google]~=1.12",
     "sentry-sdk~=3.0",
     "django-anymail~=15.0",

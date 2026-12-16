@@ -7,7 +7,6 @@ import django.core.validators
 import django.db.migrations.operations.special
 import django.db.models.deletion
 import django.utils.timezone
-import django_extensions.db.fields
 import glitchtip.model_utils
 import psql_partition.backend.migrations.operations.create_partitioned_model
 import psql_partition.manager.manager
@@ -234,12 +233,7 @@ class Migration(migrations.Migration):
                 ("name", models.CharField(max_length=200)),
                 (
                     "slug",
-                    django_extensions.db.fields.AutoSlugField(
-                        blank=True,
-                        editable=False,
-                        max_length=200,
-                        populate_from=["name"],
-                    ),
+                    models.SlugField(blank=True, editable=False, max_length=200),
                 ),
                 (
                     "is_public",

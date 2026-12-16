@@ -2,8 +2,6 @@ from django.test import TestCase
 from django.urls import reverse
 from model_bakery import baker
 
-from glitchtip.test_utils import generators  # noqa: F401
-
 
 class APITokenTests(TestCase):
     def setUp(self):

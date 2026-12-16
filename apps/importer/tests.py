@@ -10,7 +10,6 @@ from apps.organizations_ext.models import OrganizationUser
 from apps.projects.models import Project
 from apps.teams.models import Team
 from apps.users.models import User
-from glitchtip.test_utils import generators  # noqa: F401
 from glitchtip.test_utils.aiohttp_mock import mock_aiohttp
 from glitchtip.test_utils.test_case import GlitchTipTestCaseMixin
 

@@ -1,4 +1,3 @@
-from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Exists, OuterRef, QuerySet
@@ -9,7 +8,6 @@ from django.utils import timezone
 from ninja import Router, Status
 from ninja.errors import HttpError, Throttled, ValidationError
 from ninja.pagination import paginate
-from organizations.backends import invitation_backend
 
 from apps.teams.models import Team
 from apps.teams.schema import OrganizationDetailSchema
@@ -24,7 +22,7 @@ from glitchtip.api.permissions import (
 )
 
 from .constants import OrganizationUserRole
-from .invitation_backend import InvitationTokenGenerator
+from .invites import InvitationTokenGenerator
 from .models import Organization, OrganizationOwner, OrganizationUser
 from .queryset_utils import (
     annotate_actor_role,
@@ -43,6 +41,7 @@ from .schema import (
     OrganizationUserSchema,
     OrganizationUserUpdateSchema,
 )
+from .tasks import send_email_invite
 from .utils import is_member_guard_violation, is_organization_creation_open
 
 router = Router()
@@ -292,7 +291,9 @@ async def create_organization_member(
     if teams:
         await member.teams.aadd(*teams)
 
-    await sync_to_async(invitation_backend().send_invitation)(member)
+    await send_email_invite.aenqueue(
+        member.pk, InvitationTokenGenerator().make_token(member)
+    )
     member = await select_organization_user_details(OrganizationUser.objects).aget(
         id=member.id
     )
