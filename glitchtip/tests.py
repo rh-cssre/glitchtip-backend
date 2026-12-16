@@ -216,6 +216,66 @@ class InternalHealthTestCase(TestCase):
         self.assertIn("problems", data)
 
 
+class FullHealthTestCase(TestCase):
+    url = "/_health/full/"
+
+    def test_healthy(self):
+        res = self.client.get(self.url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Cache-Control"], "no-store")
+        data = res.json()
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["checks"]["database"], "ok")
+        expected_cache = "ok" if settings.VALKEY_URL else "skipped"
+        self.assertEqual(data["checks"]["cache"], expected_cache)
+
+    @override_settings(VALKEY_URL="")
+    def test_cache_skipped_without_valkey(self):
+        with patch("glitchtip.views._check_cache", new=AsyncMock()) as check_cache:
+            res = self.client.get(self.url)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()["checks"]["cache"], "skipped")
+        check_cache.assert_not_awaited()
+
+    def test_database_down(self):
+        secret = "could not connect to server at 10.0.0.5"
+        with patch(
+            "glitchtip.views._check_database",
+            new=AsyncMock(side_effect=OSError(secret)),
+        ):
+            res = self.client.get(self.url)
+        self.assertEqual(res.status_code, 503)
+        data = res.json()
+        self.assertEqual(data["status"], "error")
+        self.assertEqual(data["checks"]["database"], "error")
+        # Public endpoint: failure details are logged, never returned.
+        self.assertNotIn(secret, res.content.decode())
+
+    @override_settings(VALKEY_URL="redis://valkey:6379/0")
+    def test_cache_down(self):
+        with patch(
+            "glitchtip.views._check_cache",
+            new=AsyncMock(side_effect=ConnectionError("refused")),
+        ):
+            res = self.client.get(self.url)
+        self.assertEqual(res.status_code, 503)
+        data = res.json()
+        self.assertEqual(data["checks"], {"database": "ok", "cache": "error"})
+
+    @override_settings(VALKEY_URL="redis://valkey:6379/0")
+    def test_slow_dependency_times_out(self):
+        async def hang(*args, **kwargs):
+            await asyncio.sleep(5)
+
+        with (
+            patch("glitchtip.views.FULL_HEALTH_CHECK_TIMEOUT", 0.05),
+            patch("glitchtip.views.cache.aget", new=hang),
+        ):
+            res = self.client.get(self.url)
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(res.json()["checks"]["cache"], "error")
+
+
 class ObservabilityTestCase(TestCase):
     def test_metrics_endpoint(self):
         from django.urls import include, path

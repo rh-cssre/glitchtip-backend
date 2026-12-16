@@ -11,10 +11,11 @@ from apps.event_ingest.views import event_envelope_view, minidump_view
 from apps.stripe.views import stripe_webhook_view
 
 from .api.api import api
-from .views import health, index, internal_health
+from .views import full_health, health, index, internal_health
 
 urlpatterns = [
     path("_health/", health),
+    path("_health/full/", full_health),
     path("api/0/internal/health/", internal_health),
     path("api/0/internal/health", internal_health),
     re_path(
