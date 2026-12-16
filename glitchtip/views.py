@@ -1,6 +1,8 @@
 import asyncio
 import logging
 import re
+import time
+import weakref
 
 from django.conf import settings
 from django.core.cache import cache
@@ -45,16 +47,7 @@ async def _check_cache():
         await cache.aget("glitchtip:health-check")
 
 
-@require_safe
-async def full_health(request):
-    """Dependency health for external uptime monitors.
-
-    Checks the default database (reachable and writable) and, when it is the
-    cache backend, Valkey. Otherwise the cache lives in the database, which
-    is already checked. Returns 503 if any check fails or times out. The
-    endpoint is unauthenticated, so the body carries no error details; they
-    are logged. Not for liveness or readiness probes; see ``health``.
-    """
+async def _run_full_health_checks():
     checks = {}
     healthy = True
     # Sequential on purpose: async_connections is bound to the task that
@@ -79,10 +72,48 @@ async def full_health(request):
             logger.warning("Full health check failed: %s", name, exc_info=True)
             checks[name] = "error"
             healthy = False
+    return {"status": "ok" if healthy else "error", "checks": checks}
 
+
+# The endpoint is unauthenticated, so each process runs at most one set of
+# checks at a time and serves the result to every caller for a short while.
+# Otherwise a flood of probes during a database hang becomes a flood of pool
+# checkouts and cancel requests against the database that is already down.
+FULL_HEALTH_CACHE_SECONDS = 2
+_full_health_result = None  # (expires_at, body)
+# asyncio.Lock binds to the loop that first uses it; keep one per loop.
+_full_health_locks = weakref.WeakKeyDictionary()
+
+
+async def _get_full_health():
+    global _full_health_result
+    if _full_health_result and _full_health_result[0] > time.monotonic():
+        return _full_health_result[1]
+    loop = asyncio.get_running_loop()
+    lock = _full_health_locks.setdefault(loop, asyncio.Lock())
+    async with lock:
+        # Whoever held the lock may have just refreshed it.
+        if _full_health_result and _full_health_result[0] > time.monotonic():
+            return _full_health_result[1]
+        body = await _run_full_health_checks()
+        _full_health_result = (time.monotonic() + FULL_HEALTH_CACHE_SECONDS, body)
+        return body
+
+
+@require_safe
+async def full_health(request):
+    """Dependency health for external uptime monitors.
+
+    Checks the default database (reachable and writable) and, when it is the
+    cache backend, Valkey. Otherwise the cache lives in the database, which
+    is already checked. Returns 503 if any check fails or times out. The
+    endpoint is unauthenticated, so the body carries no error details; they
+    are logged. Not for liveness or readiness probes; see ``health``.
+    """
+    body = await _get_full_health()
     return JsonResponse(
-        {"status": "ok" if healthy else "error", "checks": checks},
-        status=200 if healthy else 503,
+        body,
+        status=200 if body["status"] == "ok" else 503,
         headers={"Cache-Control": "no-store"},
     )
 
