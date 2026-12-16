@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 from django.core import mail
 from django.core.cache import cache
 from django.db import transaction
+from django.http import HttpResponse
 from django.test import TestCase, override_settings
 from django.urls import clear_script_prefix, reverse, set_script_prefix
 from model_bakery import baker
@@ -162,6 +163,11 @@ class OrganizationUsersTestCase(TestCase):
         org_user_id = body_split[4]
         token = body_split[5]
         url = reverse("api:get_accept_invite", args=[org_user_id, token])
+
+        # The emailed link opens the web app, which then calls the API.
+        with mock.patch("glitchtip.views.render", return_value=HttpResponse("app")):
+            res = await self.async_client.get(f"/accept/{org_user_id}/{token}/")
+        self.assertContains(res, "app")
 
         # Check that we can determine organization name from GET request to accept invite endpoint
         await self.async_client.alogout()

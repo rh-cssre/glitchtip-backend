@@ -66,7 +66,11 @@ urlpatterns += [
     # These routes belong to the Angular single page app
     re_path(r"^$", index),
     # Named so invite emails can reverse() the link the app handles.
-    path("accept/<int:user_id>/<str:token>/", index, name="invitations_register"),
+    re_path(
+        r"^accept/(\d+)/([0-9A-Za-z]{1,90}-[0-9A-Za-z]{1,90})/$",
+        index,
+        name="invitations_register",
+    ),
     re_path(
         r"^(auth|login|register|(.*)/issues|(.*)/settings|(.*)/performance|(.*)/projects|(.*)/releases|organizations|profile|(.*)/uptime-monitors|(.*)/logs|accept|reset-password|system-info).*$",
         index,

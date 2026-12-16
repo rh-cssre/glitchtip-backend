@@ -1,3 +1,5 @@
+import random
+import string
 from collections.abc import Iterable, Iterator
 from enum import StrEnum
 from itertools import chain
@@ -28,6 +30,14 @@ def numbered_slug_suffixes() -> Iterator[str]:
         yield f"-{i}"
 
 
+def random_slug_suffixes() -> Iterator[str]:
+    """``-`` and random characters, one longer each time, from two."""
+    for length in range(2, MAX_SLUG_ATTEMPTS):
+        yield "-" + "".join(
+            random.choices(string.ascii_lowercase + string.digits, k=length)
+        )
+
+
 def set_unique_slug(
     instance: models.Model,
     base: str,
@@ -40,7 +50,8 @@ def set_unique_slug(
     On insert, a slug already on the instance is replaced: create endpoints
     accept no slug of their own, and the project API's ``slug`` input has always
     been ignored. The slug is ``base``, or ``base`` plus the first of
-    ``suffixes`` that no other row with the same ``scope`` values uses.
+    ``suffixes`` that no other row with the same ``scope`` values uses. Models
+    call this from ``save()``, so ``bulk_create()`` callers must set slugs.
     """
     if not instance._state.adding and (
         instance.slug or (update_fields is not None and "slug" not in update_fields)

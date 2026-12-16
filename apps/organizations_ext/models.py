@@ -1,7 +1,5 @@
 import logging
-import random
 import re
-import string
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -27,7 +25,7 @@ from apps.sourcecode.models import DebugSymbolBundle
 from apps.stripe.utils import billing_window, compute_cycle_n_ago, has_metered_window
 from apps.uptime.models import UptimeCheckHourlyStatistic
 from glitchtip.base_models import OrgScopedModel
-from glitchtip.model_utils import MAX_SLUG_ATTEMPTS, set_unique_slug
+from glitchtip.model_utils import random_slug_suffixes, set_unique_slug
 
 from .constants import OrganizationUserRole
 
@@ -243,14 +241,6 @@ async def get_current_period_dates(
 # An all-digit path segment is reserved for an organization id, so a slug may
 # never be one; otherwise ``/organizations/42/`` could name two organizations.
 ALL_DIGITS_SLUG = r"^[0-9]+$"
-
-
-def random_slug_suffixes():
-    """``-`` and random characters, one longer each time, from two."""
-    for length in range(2, MAX_SLUG_ATTEMPTS):
-        yield "-" + "".join(
-            random.choices(string.ascii_lowercase + string.digits, k=length)
-        )
 
 
 class Organization(OrgScopedModel, models.Model):
