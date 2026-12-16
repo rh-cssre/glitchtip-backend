@@ -7,11 +7,15 @@ from django.core.cache import cache
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.template.loader import render_to_string
-from django_async_backend.db import async_connections
+from django.views.decorators.http import require_safe
+
+from apps.shared.raw_sql import fetchone
 
 logger = logging.getLogger(__name__)
 
-FULL_HEALTH_CHECK_TIMEOUT = 2  # seconds, per check
+# Per check. Checks run one after another, so the worst case stays under the
+# common 5s uptime-monitor timeout and the monitor still gets a body.
+FULL_HEALTH_CHECK_TIMEOUT = 1.5
 
 
 async def health(request):
@@ -26,34 +30,38 @@ async def health(request):
 
 async def _check_database():
     async with asyncio.timeout(FULL_HEALTH_CHECK_TIMEOUT):
-        async with await async_connections["default"].cursor() as cursor:
-            await cursor.execute("SELECT 1")
-            await cursor.fetchone()
+        (in_recovery,) = await fetchone("SELECT pg_is_in_recovery()")
+    # A standby answers SELECTs while every write fails.
+    if in_recovery:
+        raise RuntimeError("default database is in recovery (read-only)")
 
 
 async def _check_cache():
     # Reading a key that is never written is a full round trip without a
     # write per probe. ValkeyCache raises on connection errors unless
-    # IGNORE_EXCEPTIONS is set, which GlitchTip doesn't.
+    # IGNORE_EXCEPTIONS is set, which GlitchTip doesn't. If CLIENT_SIDE_CACHE
+    # is ever enabled, a GET may be served locally and this check would lie.
     async with asyncio.timeout(FULL_HEALTH_CHECK_TIMEOUT):
         await cache.aget("glitchtip:health-check")
 
 
+@require_safe
 async def full_health(request):
     """Dependency health for external uptime monitors.
 
-    Checks PostgreSQL (the default connection) and Valkey (only when
-    VALKEY_URL is set; without it the cache lives in PostgreSQL). Returns
-    503 if any check fails. Unauthenticated, so the body never carries
-    error details; those are logged instead. Not for liveness or readiness
-    probes: failing every web process at once during a dependency outage
-    turns a brief blip into restarts or a blanket 503.
+    Checks the default database (reachable and writable) and, when it is the
+    cache backend, Valkey. Otherwise the cache lives in the database, which
+    is already checked. Returns 503 if any check fails or times out. The
+    endpoint is unauthenticated, so the body carries no error details; they
+    are logged. Not for liveness or readiness probes; see ``health``.
     """
     checks = {}
     healthy = True
+    # Sequential on purpose: async_connections is bound to the task that
+    # first uses it (see glitchtip/async_db.py), so no asyncio.gather.
     for name, check, enabled in (
         ("database", _check_database, True),
-        ("cache", _check_cache, bool(settings.VALKEY_URL)),
+        ("cache", _check_cache, settings.CACHE_IS_VALKEY),
     ):
         if not enabled:
             checks[name] = "skipped"
@@ -61,6 +69,12 @@ async def full_health(request):
         try:
             await check()
             checks[name] = "ok"
+        except TimeoutError:
+            # Kept apart from "error": a hang can be an unreachable dependency
+            # or a saturated pool in this process, not necessarily a refusal.
+            logger.warning("Full health check timed out: %s", name)
+            checks[name] = "timeout"
+            healthy = False
         except Exception:
             logger.warning("Full health check failed: %s", name, exc_info=True)
             checks[name] = "error"

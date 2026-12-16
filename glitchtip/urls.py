@@ -15,7 +15,8 @@ from .views import full_health, health, index, internal_health
 
 urlpatterns = [
     path("_health/", health),
-    path("_health/full/", full_health),
+    # No APPEND_SLASH redirect: many monitors count a 301 as up.
+    re_path(r"^_health/full/?$", full_health),
     path("api/0/internal/health/", internal_health),
     path("api/0/internal/health", internal_health),
     re_path(
