@@ -15,6 +15,7 @@ from django.conf import settings
 from django.core import signals
 from django.db import connection
 from django.test import (
+    RequestFactory,
     SimpleTestCase,
     TestCase,
     TransactionTestCase,
@@ -28,6 +29,7 @@ from sentry_sdk import logger as sentry_logger
 
 from apps.event_ingest.schema import SPAN_KEPT_ATTRIBUTES
 from apps.stripe.models import SupportLicense
+from glitchtip import views
 from glitchtip.async_db import (
     MIDDLEWARE_PATH,
     check_async_connection_recycling,
@@ -214,6 +216,93 @@ class InternalHealthTestCase(TestCase):
         data = res.json()
         self.assertIn("healthy", data)
         self.assertIn("problems", data)
+
+
+class FullHealthTestCase(TestCase):
+    def setUp(self):
+        # Results are shared per process; tests other than the one about that
+        # want every request to run the checks.
+        patcher = patch("glitchtip.views.FULL_HEALTH_CACHE_SECONDS", 0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(setattr, views, "_full_health_result", None)
+        views._full_health_result = None
+
+    @override_settings(CACHE_IS_VALKEY=False)
+    async def test_checks_run_once_per_process_while_fresh(self):
+        async def slow_select(*args, **kwargs):
+            await asyncio.sleep(0.05)
+            return (False,)
+
+        request = RequestFactory().get("/_health/full/")
+        with (
+            patch("glitchtip.views.FULL_HEALTH_CACHE_SECONDS", 60),
+            patch("glitchtip.views.fetchone", side_effect=slow_select) as query,
+        ):
+            responses = await asyncio.gather(
+                *(views.full_health(request) for _ in range(5))
+            )
+            responses.append(await views.full_health(request))
+        self.assertEqual(query.await_count, 1)
+        self.assertEqual({res.status_code for res in responses}, {200})
+
+    @override_settings(CACHE_IS_VALKEY=False)
+    def test_healthy_without_valkey(self):
+        # Both spellings answer directly: a 301 counts as "up" to many monitors.
+        for url in ("/_health/full/", "/_health/full"):
+            with (
+                self.subTest(url=url),
+                patch("glitchtip.views._check_cache", new=AsyncMock()) as check,
+            ):
+                res = self.client.get(url)
+                self.assertEqual(res.status_code, 200)
+                self.assertEqual(res["Cache-Control"], "no-store")
+                self.assertEqual(
+                    res.json(),
+                    {"status": "ok", "checks": {"database": "ok", "cache": "skipped"}},
+                )
+                check.assert_not_awaited()
+
+    @override_settings(CACHE_IS_VALKEY=True)
+    def test_failing_check_returns_503(self):
+        async def hang(*args, **kwargs):
+            await asyncio.sleep(5)
+
+        secret = "could not connect to server at 10.0.0.5"
+        cases = [
+            (
+                "database error, details withheld",
+                patch("glitchtip.views.fetchone", side_effect=OSError(secret)),
+                {"database": "error", "cache": "ok"},
+            ),
+            (
+                "database read-only",
+                patch("glitchtip.views.fetchone", return_value=(True,)),
+                {"database": "error", "cache": "ok"},
+            ),
+            (
+                "database timeout, later checks still run",
+                patch("glitchtip.views.fetchone", new=hang),
+                {"database": "timeout", "cache": "ok"},
+            ),
+            (
+                "cache error",
+                patch(
+                    "glitchtip.views.cache.aget",
+                    side_effect=ConnectionError("refused"),
+                ),
+                {"database": "ok", "cache": "error"},
+            ),
+        ]
+        for name, failure, checks in cases:
+            with (
+                self.subTest(name),
+                patch("glitchtip.views.FULL_HEALTH_CHECK_TIMEOUT", 0.05),
+                failure,
+            ):
+                res = self.client.get("/_health/full/")
+                self.assertEqual(res.status_code, 503)
+                self.assertEqual(res.json(), {"status": "error", "checks": checks})
 
 
 class ObservabilityTestCase(TestCase):
