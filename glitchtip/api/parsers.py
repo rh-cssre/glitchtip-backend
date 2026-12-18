@@ -1,4 +1,3 @@
-import orjson
 from django.http import HttpRequest
 from ninja.errors import HttpError
 from ninja.parser import Parser
@@ -8,6 +7,7 @@ from apps.event_ingest.rust_envelope import (
     decompress_body,
     request_content_encoding,
 )
+from glitchtip import json_codec
 
 
 class ORJSONParser(Parser):
@@ -17,7 +17,7 @@ class ORJSONParser(Parser):
         # arrives still compressed — nothing decompresses the request body
         # upstream of this parser — so decompress it in Rust before JSON parsing.
         # The decompressed-size cap is enforced inside gt_rust. Plain bodies (the
-        # common case, no Content-Encoding) skip straight to orjson.
+        # common case, no Content-Encoding) skip straight to the JSON parse.
         encoding = request_content_encoding(request)
         if encoding is not None:
             try:
@@ -26,4 +26,4 @@ class ORJSONParser(Parser):
                 raise HttpError(413, "Request body too large") from None
             except ValueError:
                 raise HttpError(400, "Invalid compressed request body") from None
-        return orjson.loads(body)
+        return json_codec.loads(body)

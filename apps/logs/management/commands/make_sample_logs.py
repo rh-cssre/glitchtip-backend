@@ -107,7 +107,7 @@ class Command(MakeSampleCommand):
         """Bulk create log events using raw SQL for performance.
         Returns (count, stats_counter) where stats_counter keys are
         (hour, level, service_bucket, env_bucket)."""
-        import orjson
+        from glitchtip import json_codec
 
         time_range_seconds = int((end_time - start_time).total_seconds())
 
@@ -156,7 +156,7 @@ class Command(MakeSampleCommand):
             if random.random() > 0.5:
                 trace_id = str(UUID7Helper.from_datetime(log_timestamp))
 
-            data = orjson.dumps(
+            data = json_codec.dumps(
                 {
                     "request_id": f"req-{random.randint(10000, 99999)}",
                     "user_id": random.randint(1, 1000),

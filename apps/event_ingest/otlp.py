@@ -17,7 +17,7 @@ https://opentelemetry.io/docs/specs/otlp/
 https://opentelemetry.io/docs/specs/otel/logs/data-model/
 """
 
-import orjson
+from glitchtip import json_codec
 
 from .schema import LogItemSchema, otel_log_to_log_item
 
@@ -44,7 +44,7 @@ def _proto_anyvalue_to_dict(value) -> dict | None:
     # array_value / kvlist_value — rare for logs; preserve as a JSON string.
     from google.protobuf.json_format import MessageToDict
 
-    return {"string_value": orjson.dumps(MessageToDict(value)).decode()}
+    return {"string_value": json_codec.dumps(MessageToDict(value)).decode()}
 
 
 def _keep_resource_attr(key: str) -> bool:
@@ -118,7 +118,7 @@ def _decode_protobuf(body: bytes) -> list[dict]:
 def _decode_json(body: bytes) -> list[dict]:
     """Decode OTLP/JSON. Field names may be camelCase (proto3 JSON) or
     snake_case; both are tolerated here and downstream."""
-    data = orjson.loads(body)
+    data = json_codec.loads(body)
     resource_logs = data.get("resourceLogs") or data.get("resource_logs") or []
 
     items: list[dict] = []

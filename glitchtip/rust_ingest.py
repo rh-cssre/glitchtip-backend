@@ -30,8 +30,7 @@ import re
 from collections import Counter
 from urllib.parse import parse_qsl, urlencode
 
-import orjson
-
+from glitchtip import json_codec
 from glitchtip.self_monitoring import sdk
 
 logger = logging.getLogger(__name__)
@@ -96,7 +95,7 @@ def _build_config() -> dict:
             settings.GLITCHTIP_TRANSACTION_FUTURE_SKEW.total_seconds()
         ),
         "default_scrub_config_json": (
-            orjson.dumps(settings.GLITCHTIP_PII_SCRUB_DEFAULT).decode()
+            json_codec.dumps(settings.GLITCHTIP_PII_SCRUB_DEFAULT).decode()
             if settings.GLITCHTIP_PII_SCRUB_DEFAULT
             else None
         ),
