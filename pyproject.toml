@@ -88,8 +88,9 @@ dev = [
 # while its sibling releases are still being published. For a newer release:
 #   uv lock --upgrade-package <name> --exclude-newer-package <name>=false
 exclude-newer = "1 day"
-# jiter 0.21.0 (2026-12-17) is the orjson replacement; take it before the day is up.
-exclude-newer-package = { jiter = false }
+# Our own packages are exempt: we release them and know when they are complete.
+# jiter 0.21.0 (2026-12-17) is the orjson replacement; drop it once a day old.
+exclude-newer-package = { django-async-backend = false, django-vcache = false, django-vpg = false, django-vtasks = false, glitchtip-rust = false, jiter = false }
 
 [tool.ruff.lint]
 extend-select = ["I"]
