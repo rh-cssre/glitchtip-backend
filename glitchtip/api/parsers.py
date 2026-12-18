@@ -10,7 +10,7 @@ from apps.event_ingest.rust_envelope import (
 from glitchtip import json_codec
 
 
-class ORJSONParser(Parser):
+class JSONParser(Parser):
     def parse_body(self, request: HttpRequest):
         body = request.body
         # A Content-Encoded body (e.g. an SDK gzipping a /store/ event, or zstd)

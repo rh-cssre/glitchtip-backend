@@ -43,12 +43,12 @@ from glitchtip.cold_storage import ColdStorageBusy
 from ..schema import CamelSchema
 from .authentication import SessionAuth, TokenAuth
 from .exceptions import ThrottleException
-from .parsers import ORJSONParser
+from .parsers import JSONParser
 
 logger = logging.getLogger(__name__)
 
 api = NinjaAPI(
-    parser=ORJSONParser(),
+    parser=JSONParser(),
     title="GlitchTip API",
     urls_namespace="api",
     auth=[TokenAuth(), SessionAuth()],

@@ -23,6 +23,16 @@ class JsonCodecTests(SimpleTestCase):
         ):
             with self.subTest(type=type(data).__name__):
                 self.assertEqual(json_codec.loads(data), {"a": 1})
-        for data in (b'{"a":NaN}', b'{"a":Infinity}', b"{bad"):
+        for data in (
+            b'{"a":NaN}',
+            b'{"a":Infinity}',
+            b'{"a":[1e400]}',
+            b"[-1" + b"0" * 400 + b".5]",
+            b"{bad",
+        ):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 json_codec.loads(data)
+        # In range, or inside a string: accepted as before.
+        self.assertEqual(
+            json_codec.loads(b'{"a":1e300,"id":"4e512"}'), {"a": 1e300, "id": "4e512"}
+        )
