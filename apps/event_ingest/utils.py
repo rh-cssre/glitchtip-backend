@@ -1,4 +1,5 @@
 import hashlib
+import math
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -95,6 +96,8 @@ def serialize_for_vtasks(obj: Any) -> Any:
 
     Converts datetime objects to ISO format strings and UUID objects to hex strings.
     This is needed because vtasks' normalize_json doesn't handle these types.
+    NaN and infinity become None: vtasks refuses them, and they reach here from
+    OTLP protobuf doubles and from SDK-captured values.
     """
     if isinstance(obj, datetime):
         return obj.isoformat()
@@ -104,5 +107,7 @@ def serialize_for_vtasks(obj: Any) -> Any:
         return {key: serialize_for_vtasks(value) for key, value in obj.items()}
     elif isinstance(obj, (list, tuple)):
         return [serialize_for_vtasks(item) for item in obj]
+    elif isinstance(obj, float) and not math.isfinite(obj):
+        return None
     else:
         return obj

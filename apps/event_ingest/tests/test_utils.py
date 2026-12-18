@@ -2,7 +2,7 @@ from django.test import TestCase
 
 from glitchtip.rust_ingest import _filtered_query_string
 
-from ..utils import remove_bad_chars
+from ..utils import remove_bad_chars, serialize_for_vtasks
 
 
 class FilteredQueryStringTestCase(TestCase):
@@ -51,3 +51,13 @@ class UtilsTestCase(TestCase):
         self.assertEqual(
             remove_bad_chars([{"\u0000a": {"\u0000b": "b"}}]), [{"a": {"b": "b"}}]
         )
+
+    def test_serialize_for_vtasks_drops_non_finite_floats(self):
+        # vtasks refuses NaN and infinity; an OTLP log carrying one must still
+        # be queued, as it was when orjson wrote them as null.
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    serialize_for_vtasks({"logs": [{"double_value": value}], "x": 1.5}),
+                    {"logs": [{"double_value": None}], "x": 1.5},
+                )
