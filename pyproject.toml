@@ -7,7 +7,7 @@ license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "django>=6.1,<6.2",
-    "django-vtasks[valkey]~=3.2.0",
+    "django-vtasks[valkey]~=4.0.0",
     "django-allauth-async[mfa,socialaccount]==65.23.0.1",
     "django-cors-headers~=4.0",
     "django-environ~=0.11",
@@ -31,7 +31,7 @@ dependencies = [
     "psycopg~=3.1",
     "django-ninja~=1.6",
     "boto3~=1.34",
-    "orjson~=3.9",
+    "jiter>=0.21.0",
     "ormsgpack~=1.12",
     "pydantic[email]~=2.11",
     "django-ninja-cursor-pagination>=0.1.0",
@@ -40,7 +40,7 @@ dependencies = [
     "granian[reload,uvloop]>=2.6.0",
     "servestatic[brotli]>=4.3",
     "django-vcache>=3.4.0",
-    "glitchtip-rust>=0.13.0",
+    "glitchtip-rust>=0.14.0",
     "uuid6>=2024.1.12",
     # Bounded below 3: the SDK moves its server API across majors (v2 renamed
     # FastMCP to MCPServer), so a major bump is a code change, not a relock.
@@ -88,6 +88,8 @@ dev = [
 # while its sibling releases are still being published. For a newer release:
 #   uv lock --upgrade-package <name> --exclude-newer-package <name>=false
 exclude-newer = "1 day"
+# Our own packages are exempt: we release them and know when they are complete.
+exclude-newer-package = { django-async-backend = false, django-vcache = false, django-vpg = false, django-vtasks = false, glitchtip-rust = false }
 
 [tool.ruff.lint]
 extend-select = ["I"]

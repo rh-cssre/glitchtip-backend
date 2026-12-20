@@ -153,7 +153,7 @@ class Command(BaseCommand):
 
     def _generate_logs(self, count: int, days: int, batch_size: int):
         """Generate test logs."""
-        import orjson
+        from glitchtip import json_codec
 
         self.stdout.write(f"\n{'=' * 60}")
         self.stdout.write(f"GENERATING {count:,} LOGS OVER {days} DAYS")
@@ -222,7 +222,7 @@ class Command(BaseCommand):
                 environment = random.choice(["production", "staging", "dev"])
                 host = f"server-{random.randint(1, 20)}.example.com"
 
-                data = orjson.dumps(
+                data = json_codec.dumps(
                     {
                         "request_id": f"req-{random.randint(100000, 999999)}",
                     }

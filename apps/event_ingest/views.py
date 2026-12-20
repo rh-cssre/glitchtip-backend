@@ -3,7 +3,6 @@ import logging
 import uuid
 from dataclasses import asdict
 
-import orjson
 import ormsgpack
 from asgiref.sync import sync_to_async
 from django.conf import settings
@@ -19,6 +18,7 @@ from pydantic import ValidationError
 from apps.event_ingest.interfaces import IngestTaskMessage, LogIngestTaskMessage
 from apps.issue_events.constants import IssueEventType
 from apps.logs.tasks import ingest_logs
+from glitchtip import json_codec
 from glitchtip.api.exceptions import ThrottleException
 from glitchtip.partition_manager import UUID7Helper
 from glitchtip.self_monitoring import sdk
@@ -71,8 +71,8 @@ def handle_supported_payload_error(
     context = {"item_header": item_header.dict()}
     try:
         # Try to get a preview, limit size
-        context["payload_preview"] = orjson.loads(payload_bytes[:1024])
-    except orjson.JSONDecodeError:
+        context["payload_preview"] = json_codec.loads(payload_bytes[:1024])
+    except ValueError:
         context["payload_preview"] = {
             "hex": payload_bytes[:100].hex()
         }  # Show hex if not JSON
@@ -199,8 +199,8 @@ async def event_envelope_view(request: EventAuthHttpRequest, project_id: int):
                 item_type = type_error.get("input")
                 if not isinstance(item_type, str):
                     try:
-                        item_type = orjson.loads(item_header_line).get("type")
-                    except orjson.JSONDecodeError:
+                        item_type = json_codec.loads(item_header_line).get("type")
+                    except ValueError:
                         item_type = None
                     if not isinstance(item_type, str):
                         item_type = "unknown"
@@ -322,7 +322,7 @@ async def event_envelope_view(request: EventAuthHttpRequest, project_id: int):
 
                     if item_header.type == "otel_log":
                         # OTel log: single record per item, OTel data model format
-                        otel_record = orjson.loads(payload_bytes)
+                        otel_record = json_codec.loads(payload_bytes)
                         converted = otel_log_to_log_item(otel_record)
                         log_items = [LogItemSchema(**converted)]
                     else:
@@ -493,8 +493,8 @@ async def minidump_view(request: EventAuthHttpRequest, project_id: int):
     sentry_raw = request.POST.get("sentry")
     if not sentry_meta and sentry_raw:
         try:
-            sentry_meta = orjson.loads(sentry_raw)
-        except orjson.JSONDecodeError:
+            sentry_meta = json_codec.loads(sentry_raw)
+        except ValueError:
             pass  # Ignore malformed metadata
     if not isinstance(sentry_meta, dict):
         sentry_meta = {}

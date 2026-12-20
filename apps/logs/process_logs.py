@@ -4,10 +4,10 @@ from datetime import UTC, datetime, timedelta
 from operator import itemgetter
 from uuid import UUID
 
-import orjson
 from django.db.utils import IntegrityError
 
 from apps.shared.raw_sql import copy_rows, execute_unnest, is_unique_violation
+from glitchtip import json_codec
 from glitchtip.partition_manager import UUID7Helper
 
 from .constants import LEVEL_MAP, LogLevel
@@ -286,13 +286,13 @@ async def process_log_events(messages: list) -> int:
                 if key not in excluded_keys:
                     data[key] = value
 
-            data_json = orjson.dumps(data if data else {}).decode("utf-8")
+            data_json = json_codec.dumps(data if data else {}).decode("utf-8")
             # jsonb rejects the unicode escape NUL serializes to; clean and
             # re-dump only when one is present. The substring check keeps
             # the common path to one scan and tolerates rare false
             # positives on literal backslash-u-0000 text.
             if "\\u0000" in data_json:
-                data_json = orjson.dumps(strip_nul(data)).decode("utf-8")
+                data_json = json_codec.dumps(strip_nul(data)).decode("utf-8")
 
             log_rows.append(
                 (

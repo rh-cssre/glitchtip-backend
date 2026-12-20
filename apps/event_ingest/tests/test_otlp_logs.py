@@ -12,7 +12,6 @@ import time
 from unittest import mock
 from uuid import UUID
 
-import orjson
 from django.core.cache import cache
 from django.tasks import task_backends
 from django.test import TransactionTestCase, override_settings
@@ -28,6 +27,7 @@ from apps.event_ingest.constants import EVENT_BLOCK_CACHE_KEY
 from apps.event_ingest.otlp import decode_otlp_logs
 from apps.logs.constants import LogLevel
 from apps.logs.models import LogEvent
+from glitchtip import json_codec
 from glitchtip.test_utils.test_case import GlitchTipTestCaseMixin
 
 
@@ -221,7 +221,7 @@ class OTLPLogsIngestTestCase(GlitchTipTestCaseMixin, TransactionTestCase):
     def test_json_logs_ingested(self):
         """OTLP/JSON uses camelCase keys and hex trace ids."""
         now_ns = str(int(time.time() * 1e9))
-        body = orjson.dumps(
+        body = json_codec.dumps(
             {
                 "resourceLogs": [
                     {
@@ -427,7 +427,7 @@ class OTLPLogsIngestTestCase(GlitchTipTestCaseMixin, TransactionTestCase):
         proto_items = decode_otlp_logs(proto, "application/x-protobuf")
         self.assertAlmostEqual(proto_items[0]["timestamp"], observed / 1e9, places=3)
 
-        json_body = orjson.dumps(
+        json_body = json_codec.dumps(
             {
                 "resourceLogs": [
                     {
