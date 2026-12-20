@@ -71,11 +71,11 @@ _decompress_executor = ThreadPoolExecutor(
 )
 
 
-def decompress_chunk(upload) -> FileObj:
+def read_chunk(upload, compressed: bool) -> FileObj:
     """
-    Stream-decompress one gzipped chunk into a spooled temp file.
+    Stream one chunk into a spooled temp file, inflating it if gzipped.
 
-    The decompressed size is enforced while inflating, so a gzip bomb
+    The decompressed size is enforced while reading, so a gzip bomb
     (deliberate or an accidentally huge file) aborts at the cap instead of
     expanding fully into memory. The SHA-1 of the decompressed content is
     computed in the same pass and verified against the client-supplied chunk
@@ -83,14 +83,16 @@ def decompress_chunk(upload) -> FileObj:
     key, so accepting it unverified would let one organization poison the
     content another organization's assemble resolves to.
     """
-    if upload.size and upload.size > MAX_COMPRESSED_CHUNK_SIZE:
+    max_input = MAX_COMPRESSED_CHUNK_SIZE if compressed else CHUNK_UPLOAD_BLOB_SIZE
+    if upload.size and upload.size > max_input:
         raise InvalidChunk("Chunk size too large")
     spooled = SpooledTemporaryFile(max_size=CHUNK_SPOOL_MAX_SIZE)
     digest = sha1()
     size = 0
     try:
-        with GzipFile(fileobj=upload, mode="rb") as gz:
-            while data := gz.read(CHUNK_READ_SIZE):
+        reader = GzipFile(fileobj=upload, mode="rb") if compressed else upload
+        with reader:
+            while data := reader.read(CHUNK_READ_SIZE):
                 size += len(data)
                 if size > CHUNK_UPLOAD_BLOB_SIZE:
                     raise InvalidChunk("Chunk size too large")
@@ -145,18 +147,30 @@ async def chunk_upload(
     request: OrgScopedHttpRequest,
     qs: QuerySet[Organization],
     organization_id_or_slug: str,
-    file_gzip: list[UploadedFile] = File(...),
+    file: list[UploadedFile] | None = File(None),
+    file_gzip: list[UploadedFile] | None = File(None),
 ):
-    """Upload one or more gzipped files to save"""
+    """
+    Upload chunks to save. The multipart field names the encoding: `file`
+    is uncompressed, `file_gzip` is gzipped. Clients fall back to `file`
+    when they support none of the advertised compressions.
+    """
     logger = logging.getLogger("glitchtip.files")
     logger.info("chunkupload.start")
 
     # Membership check; the organization itself is not otherwise needed.
     await aget_object_or_404(qs.only("id"))
 
-    logger.info("chunkupload.post.files", extra={"len": len(file_gzip)})
+    chunks = [(chunk, False) for chunk in file or []]
+    chunks += [(chunk, True) for chunk in file_gzip or []]
+    logger.info("chunkupload.post.files", extra={"len": len(chunks)})
 
-    if len(file_gzip) > MAX_CHUNKS_PER_REQUEST:
+    if not chunks:
+        # Most likely a field name we don't know, such as an unadvertised
+        # compression. Failing here beats "missing chunks" at assemble time.
+        logger.info("chunkupload.end", extra={"status": 400})
+        raise HttpError(400, "No chunks; expected a file or file_gzip field")
+    if len(chunks) > MAX_CHUNKS_PER_REQUEST:
         logger.info("chunkupload.end", extra={"status": 400})
         raise HttpError(400, "Too many chunks")
 
@@ -165,7 +179,7 @@ async def chunk_upload(
         # keeps the event loop free and lets zlib run on released-GIL time.
         files = await asyncio.get_running_loop().run_in_executor(
             _decompress_executor,
-            lambda: [decompress_chunk(chunk) for chunk in file_gzip],
+            lambda: [read_chunk(chunk, compressed) for chunk, compressed in chunks],
         )
     except InvalidChunk as err:
         logger.info("chunkupload.end", extra={"status": 400, "reason": str(err)})
@@ -174,15 +188,15 @@ async def chunk_upload(
     # Request size needs no separate check: each chunk is capped mid-inflate
     # at CHUNK_UPLOAD_BLOB_SIZE and the chunk count is capped above. If
     # MAX_CHUNKS_PER_REQUEST is ever raised above 1, move a request-wide
-    # byte budget into decompress_chunk instead of summing after the fact.
+    # byte budget into read_chunk instead of summing after the fact.
     try:
-        await FileBlob.from_files([(file, file.name) for file in files], logger=logger)
+        await FileBlob.from_files([(blob, blob.name) for blob in files], logger=logger)
     except OSError as err:
         logger.info("chunkupload.end", extra={"status": 400, "reason": str(err)})
         raise HttpError(400, str(err)) from err
     finally:
-        for file in files:
-            file.close()
+        for blob in files:
+            blob.close()
 
     logger.info("chunkupload.end", extra={"status": 200})
 
