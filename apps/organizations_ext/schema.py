@@ -11,7 +11,7 @@ from apps.users.schema import UserSchema
 from glitchtip.schema import CamelSchema
 from glitchtip.utils import absolute_url
 
-from .invitation_backend import InvitationTokenGenerator
+from .invites import InvitationTokenGenerator
 from .models import (
     Organization,
     OrganizationUser,

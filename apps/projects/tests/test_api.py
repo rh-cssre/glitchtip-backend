@@ -4,6 +4,7 @@ from django.utils import timezone
 from model_bakery import baker
 
 from apps.organizations_ext.constants import OrganizationUserRole
+from apps.uptime.models import StatusPage
 
 from ..models import Project, ProjectKey
 
@@ -352,6 +353,30 @@ class TeamProjectsAPITestCase(TestCase):
         org2_project = await Project.objects.acreate(name=name, organization=org2)
         # The same slug can exist between multiple organizations
         self.assertEqual(first_project.slug, org2_project.slug)
+
+    async def test_slug_skips_a_deleted_project(self):
+        """A soft-deleted project still holds its slug in the unique constraint."""
+        deleted = await baker.amake(
+            "projects.Project",
+            organization=self.organization,
+            name="api",
+            is_deleted=True,
+        )
+        project = await Project.objects.acreate(
+            name="api", organization=self.organization
+        )
+        self.assertEqual(deleted.slug, "api")
+        self.assertEqual(project.slug, "api-2")
+
+    async def test_slug_is_never_only_digits(self):
+        project = await Project.objects.acreate(
+            name="2024", organization=self.organization
+        )
+        status_page = await StatusPage.objects.acreate(
+            name="2024", organization=self.organization, is_public=False
+        )
+        self.assertEqual(project.slug, "2024-1")
+        self.assertEqual(status_page.slug, "2024-1")
 
     async def test_projects_api_project_has_team(self):
         """

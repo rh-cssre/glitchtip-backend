@@ -1139,18 +1139,6 @@ wheels = [
 ]
 
 [[package]]
-name = "django-extensions"
-version = "4.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/6d/b3/ed0f54ed706ec0b54fd251cc0364a249c6cd6c6ec97f04dc34be5e929eac/django_extensions-4.1.tar.gz", hash = "sha256:7b70a4d28e9b840f44694e3f7feb54f55d495f8b3fa6c5c0e5e12bcb2aa3cdeb", size = 283078, upload-time = "2025-04-11T01:15:39.617Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/64/96/d967ca440d6a8e3861120f51985d8e5aec79b9a8bdda16041206adfe7adc/django_extensions-4.1-py3-none-any.whl", hash = "sha256:0699a7af28f2523bf8db309a80278519362cd4b6e1fd0a8cd4bf063e1e023336", size = 232980, upload-time = "2025-04-11T01:15:37.701Z" },
-]
-
-[[package]]
 name = "django-import-export"
 version = "4.4.7"
 source = { registry = "https://pypi.org/simple" }
@@ -1188,19 +1176,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/50/53/a47b21deef6b755369d7fc483ee7d51c058de34eb7d0ac33005e27ffccce/django_ninja_cursor_pagination-0.1.0.tar.gz", hash = "sha256:dd0e67abc58db3f7638cdbeaf95d64780fe7eb8efd7bac8b0d03cdd2d3f9c91d", size = 8603, upload-time = "2024-08-01T20:43:00.288Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d4/82/e5175c26cd41e2db9093458bfdf3e191648da4843a825c95e1b66e9368e1/django_ninja_cursor_pagination-0.1.0-py3-none-any.whl", hash = "sha256:1f35f55d419086f18c28e6bdc007c2c4b2f936354990dfabab8daf19da1d8b6c", size = 8766, upload-time = "2024-08-01T20:42:59.173Z" },
-]
-
-[[package]]
-name = "django-organizations"
-version = "2.7.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "django" },
-    { name = "django-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/03/f6/dfedc08ea60841a0c0938dc48d9a0a248d1834af0bc406c2b7f0abe748b7/django_organizations-2.7.0.tar.gz", hash = "sha256:7d0f5033983b8d2a13e0fa003df73db189316480dbfa90fb5cbdbc870c4a2ba6", size = 78217, upload-time = "2026-07-03T19:58:43.276Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/55/82/79f2604efbfc1f6aa898f730570d9ae5a7d7a0d276a9dd3e3e6d52a5cc89/django_organizations-2.7.0-py3-none-any.whl", hash = "sha256:aa8e7a10f748e1323ab034aaa4739660ed4c1cdc7bd65fac1f1823b954b84306", size = 55846, upload-time = "2026-07-03T19:58:44.298Z" },
 ]
 
 [[package]]
@@ -1551,11 +1526,9 @@ dependencies = [
     { name = "django-async-backend" },
     { name = "django-cors-headers" },
     { name = "django-environ" },
-    { name = "django-extensions" },
     { name = "django-import-export" },
     { name = "django-ninja" },
     { name = "django-ninja-cursor-pagination" },
-    { name = "django-organizations" },
     { name = "django-postgres-partition" },
     { name = "django-prometheus" },
     { name = "django-storages", extra = ["azure", "boto3", "google"] },
@@ -1613,11 +1586,9 @@ requires-dist = [
     { name = "django-async-backend", specifier = ">=6.1,<6.2" },
     { name = "django-cors-headers", specifier = "~=4.0" },
     { name = "django-environ", specifier = "~=0.11" },
-    { name = "django-extensions", specifier = "~=4.0" },
     { name = "django-import-export", specifier = "~=4.1" },
     { name = "django-ninja", specifier = "~=1.6" },
     { name = "django-ninja-cursor-pagination", specifier = ">=0.1.0" },
-    { name = "django-organizations", specifier = "~=2.7" },
     { name = "django-postgres-partition", specifier = ">=0.1.4" },
     { name = "django-prometheus", specifier = "~=2.2" },
     { name = "django-storages", extras = ["boto3", "azure", "google"], specifier = "~=1.12" },

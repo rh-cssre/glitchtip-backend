@@ -19,7 +19,6 @@ from model_bakery import baker
 
 from apps.organizations_ext.constants import OrganizationUserRole
 from glitchtip.email import GlitchTipEmail
-from glitchtip.test_utils import generators  # noqa: F401  (registers baker gens)
 
 SETTINGS_URL = "/api/settings/"
 SIGNUP_URL = "/_allauth/browser/v1/auth/signup"

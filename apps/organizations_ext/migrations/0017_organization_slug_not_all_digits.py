@@ -1,8 +1,6 @@
 import django.core.validators
 from django.db import migrations, models
 
-import apps.organizations_ext.fields
-
 ALL_DIGITS_SLUG = r"^[0-9]+$"
 SLUG_MAX_LENGTH = 200
 
@@ -50,12 +48,9 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name="organization",
             name="slug",
-            field=apps.organizations_ext.fields.OrganizationSlugField(
-                blank=True,
-                editable=False,
+            field=models.SlugField(
                 help_text="The name in all lowercase, suitable for URL identification",
                 max_length=SLUG_MAX_LENGTH,
-                populate_from="name",
                 unique=True,
                 validators=[
                     django.core.validators.RegexValidator(

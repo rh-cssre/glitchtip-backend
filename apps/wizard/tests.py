@@ -2,7 +2,6 @@ from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 
-from glitchtip.test_utils import generators  # noqa: F401
 from glitchtip.test_utils.test_case import GlitchTipTestCaseMixin
 
 from .constants import SETUP_WIZARD_CACHE_EMPTY, SETUP_WIZARD_CACHE_KEY

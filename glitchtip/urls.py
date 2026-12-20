@@ -4,7 +4,6 @@ from django.contrib import admin
 from django.urls import include, path, re_path
 from django.views.generic import TemplateView
 from django.views.generic.base import RedirectView
-from organizations.backends import invitation_backend
 
 from apps.event_ingest.otlp_views import otlp_logs_view
 from apps.event_ingest.views import event_envelope_view, minidump_view
@@ -66,11 +65,16 @@ urlpatterns += [
     path("_allauth/", include("allauth_async.headless.urls")),
     # These routes belong to the Angular single page app
     re_path(r"^$", index),
+    # Named so invite emails can reverse() the link the app handles.
+    re_path(
+        r"^accept/(\d+)/([0-9A-Za-z]{1,90}-[0-9A-Za-z]{1,90})/$",
+        index,
+        name="invitations_register",
+    ),
     re_path(
         r"^(auth|login|register|(.*)/issues|(.*)/settings|(.*)/performance|(.*)/projects|(.*)/releases|organizations|profile|(.*)/uptime-monitors|(.*)/logs|accept|reset-password|system-info).*$",
         index,
     ),
-    path("accept/", include(invitation_backend().get_urls())),
 ]
 
 if settings.DEBUG_TOOLBAR:

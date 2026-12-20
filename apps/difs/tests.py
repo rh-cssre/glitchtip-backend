@@ -55,7 +55,6 @@ from apps.event_ingest.tests.symbolication import (
 from apps.files.models import File, FileBlob
 from apps.symbolication.models import CacheKind
 from apps.symbolication.store import MB
-from glitchtip.test_utils import generators  # noqa: F401
 from glitchtip.test_utils.test_case import GlitchTestCase, GlitchTipTransactionTestCase
 
 

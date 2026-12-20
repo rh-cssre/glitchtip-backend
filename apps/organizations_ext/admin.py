@@ -3,11 +3,6 @@ from django.conf import settings
 from django.contrib import admin
 from django.utils.html import format_html
 from import_export.admin import ImportExportModelAdmin
-from organizations.base_admin import (
-    BaseOrganizationAdmin,
-    BaseOrganizationUserAdmin,
-    BaseOwnerInline,
-)
 
 from apps.stripe.models import StripeSubscription
 from apps.stripe.utils import get_stripe_link
@@ -28,8 +23,9 @@ ORGANIZATION_LIST_FILTER = (
 )
 
 
-class OwnerInline(BaseOwnerInline):
+class OwnerInline(admin.StackedInline):
     model = OrganizationOwner
+    raw_id_fields = ("organization_user",)
 
 
 class OrganizationUserInline(admin.StackedInline):
@@ -44,7 +40,9 @@ class OrganizationSubscriptionInline(admin.StackedInline):
     readonly_fields = [field.name for field in StripeSubscription._meta.fields]
 
 
-class OrganizationAdmin(BaseOrganizationAdmin, ImportExportModelAdmin):
+class OrganizationAdmin(ImportExportModelAdmin):
+    prepopulated_fields = {"slug": ("name",)}
+    search_fields = ["name"]
     list_display = [
         "name",
         "is_active",
@@ -132,7 +130,8 @@ class OrganizationAdmin(BaseOrganizationAdmin, ImportExportModelAdmin):
         return qs
 
 
-class OrganizationUserAdmin(BaseOrganizationUserAdmin, ImportExportModelAdmin):
+class OrganizationUserAdmin(ImportExportModelAdmin):
+    raw_id_fields = ("user", "organization")
     list_display = ["user", "organization", "role", "email"]
     search_fields = ("email", "user__email", "organization__name")
     list_filter = ("role",)
