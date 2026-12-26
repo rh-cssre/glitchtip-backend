@@ -1,12 +1,13 @@
 import string
 
 from django.core.cache import cache
+from django.db.models import F
 from django.http import Http404
 from django.utils.crypto import get_random_string
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
-from apps.api_tokens.models import APIToken
+from apps.api_tokens.models import APIToken, scopes_to_mask
 from apps.api_tokens.schema import APITokenSchema
 from apps.projects.models import Project
 from apps.projects.schema import ProjectWithKeysSchema
@@ -104,8 +105,12 @@ async def setup_wizard_set_token(request: AuthHttpRequest, payload: SetupWizardS
         .prefetch_related("projectkey_set")[:50]
     ]
 
-    scope = getattr(APIToken.scopes, "project:releases")
-    token = await APIToken.objects.filter(user=user_id, scopes=scope).afirst()
+    scope = scopes_to_mask(["project:releases"])
+    token = (
+        await APIToken.objects.annotate(granted=F("scopes").bitand(scope))
+        .filter(user=user_id, granted=scope)
+        .afirst()
+    )
     if not token:
         token = await APIToken.objects.acreate(user_id=user_id, scopes=scope)
 

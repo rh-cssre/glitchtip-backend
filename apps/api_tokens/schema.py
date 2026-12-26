@@ -2,31 +2,9 @@ from typing import Any
 
 from ninja import ModelSchema
 from ninja.errors import ValidationError
-from pydantic import ValidationInfo, field_validator
+from pydantic import field_validator
 
-from bitfield.types import BitHandler
-
-from .models import APIToken
-
-
-def bitfield_to_internal_value(model, v: Any, info: ValidationInfo) -> int:
-    if not info.field_name:
-        raise RuntimeError("Improperly used bitfield_to_internal_value")
-
-    if isinstance(v, list):
-        model_field = getattr(model, info.field_name)
-        result = BitHandler(0, model_field.keys())
-        for k in v:
-            try:
-                setattr(result, str(k), True)
-            except AttributeError:
-                raise ValidationError([{"scopes": "Invalid scope"}])
-        v = result
-
-    if isinstance(v, BitHandler):
-        return v.mask
-
-    return v
+from .models import APIToken, mask_to_scopes, scopes_to_mask
 
 
 class APITokenIn(ModelSchema):
@@ -39,8 +17,13 @@ class APITokenIn(ModelSchema):
 
     @field_validator("scopes", mode="before")
     @classmethod
-    def scopes_to_bitfield(cls, v, info: ValidationInfo):
-        return bitfield_to_internal_value(cls.Meta.model, v, info)
+    def scopes_to_bits(cls, v: Any):
+        if not isinstance(v, list):
+            return v
+        try:
+            return scopes_to_mask(str(scope) for scope in v)
+        except ValueError:
+            raise ValidationError([{"scopes": "Invalid scope"}])
 
 
 class APITokenSchema(ModelSchema):
@@ -56,10 +39,6 @@ class APITokenSchema(ModelSchema):
     @staticmethod
     def resolve_scopes(obj) -> list[str]:
         """Example: ['member:read']"""
-        scopes: BitHandler
         # Must accept both kwarg and model object
-        if isinstance(obj, APIToken):
-            scopes = obj.scopes
-        if isinstance(obj, dict):
-            scopes = obj.get("scopes")
-        return [i[0] for i in scopes.items() if i[1] is True]
+        scopes = obj.get("scopes") if isinstance(obj, dict) else obj.scopes
+        return mask_to_scopes(scopes)

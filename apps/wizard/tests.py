@@ -1,6 +1,7 @@
 from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
+from model_bakery import baker
 
 from glitchtip.test_utils.test_case import GlitchTipTestCaseMixin
 
@@ -38,3 +39,17 @@ class WizardTestCase(GlitchTipTestCaseMixin, TestCase):
 
         res = await self.async_client.get(self.url + wizard_hash + "/")
         self.assertEqual(res.status_code, 200)
+
+    async def test_set_token_reuses_token_with_scope(self):
+        """Any token that includes project:releases is reused; others are not"""
+        await baker.amake("api_tokens.APIToken", user=self.user, scopes=1 << 0)
+        token = await baker.amake(
+            "api_tokens.APIToken", user=self.user, scopes=1 << 0 | 1 << 3
+        )
+        res = await self.async_client.get(self.url)
+        wizard_hash = res.json()["hash"]
+        await self.async_client.post(
+            self.url_set_token, {"hash": wizard_hash}, content_type="application/json"
+        )
+        data = await cache.aget(SETUP_WIZARD_CACHE_KEY + wizard_hash)
+        self.assertEqual(data["apiKeys"]["token"], token.token)

@@ -2,6 +2,8 @@ from django.test import TestCase
 from django.urls import reverse
 from model_bakery import baker
 
+from .models import APIToken
+
 
 class APITokenTests(TestCase):
     def setUp(self):
@@ -19,6 +21,66 @@ class APITokenTests(TestCase):
             self.url, data, content_type="application/json"
         )
         self.assertContains(res, scope_name, status_code=201)
+
+        res = await self.async_client.post(
+            self.url, {"scopes": ["nope:read"]}, content_type="application/json"
+        )
+        self.assertEqual(res.status_code, 422)
+
+    async def test_create_duplicate_scope(self):
+        """Repeating a scope must not carry into the next scope's bit"""
+        await self.async_client.aforce_login(self.user)
+        data = {"scopes": ["org:read", "org:read"]}
+        res = await self.async_client.post(
+            self.url, data, content_type="application/json"
+        )
+        self.assertEqual(res.json()["scopes"], ["org:read"])
+
+    def test_scope_bits(self):
+        """Stored tokens depend on each scope keeping its bit"""
+        scopes = [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "project:releases",
+            "team:read",
+            "team:write",
+            "team:admin",
+            "event:read",
+            "event:write",
+            "event:admin",
+            "org:read",
+            "org:write",
+            "org:admin",
+            "member:read",
+            "member:write",
+            "member:admin",
+        ]
+        for bit, scope in enumerate(scopes):
+            with self.subTest(scope=scope):
+                self.assertEqual(APIToken(scopes=1 << bit).get_scopes(), [scope])
+
+    def test_add_permission_keeps_scopes(self):
+        token = baker.make("api_tokens.APIToken", user=self.user)
+        token.add_permission("event:read")
+        token.add_permission("org:read")
+        token.refresh_from_db()
+        self.assertEqual(token.get_scopes(), ["event:read", "org:read"])
+
+    def test_admin_change(self):
+        token = baker.make("api_tokens.APIToken", user=self.user, scopes=1 << 7)
+        self.client.force_login(
+            baker.make("users.user", is_staff=True, is_superuser=True)
+        )
+        url = reverse("admin:api_tokens_apitoken_change", args=[token.pk])
+        res = self.client.get(url)
+        form = res.context["adminform"].form
+        self.assertEqual(form["scopes"].value(), ["event:read"])
+
+        data = {"user": self.user.pk, "scopes": ["org:read", "project:admin"]}
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        token.refresh_from_db()
+        self.assertEqual(token.get_scopes(), ["project:admin", "org:read"])
 
     async def test_list(self):
         await self.async_client.aforce_login(self.user)

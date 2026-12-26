@@ -17,13 +17,8 @@ def provision_user_and_token(apps, schema_editor):
 
         if token is not None:
             APIToken = apps.get_model("api_tokens", "APIToken")
-            scopes = (
-                getattr(APIToken.scopes, "project:admin")
-                | getattr(APIToken.scopes, "team:admin")
-                | getattr(APIToken.scopes, "event:admin")
-                | getattr(APIToken.scopes, "org:admin")
-                | getattr(APIToken.scopes, "member:admin")
-            )
+            # project, team, event, org and member :admin
+            scopes = 1 << 2 | 1 << 6 | 1 << 9 | 1 << 12 | 1 << 15
             APIToken.objects.create(
                 scopes=scopes,
                 user_id=superuser.id,
