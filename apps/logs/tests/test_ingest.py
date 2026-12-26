@@ -133,6 +133,36 @@ class LogItemSchemaCompatTestCase(TestCase):
         )
         self.assertAlmostEqual(item.timestamp, 1775119781.850843, places=3)
 
+    def test_server_address_is_host_fallback(self):
+        """sentry-python sends its server_name as server.address."""
+        from apps.event_ingest.schema import LogItemSchema
+
+        sdk = {"sentry.sdk.name": {"value": "sentry.python"}}
+        cases = [
+            ({**sdk, "server.address": {"value": "web-1"}}, "web-1"),
+            (
+                {
+                    **sdk,
+                    "server.address": {"value": "peer"},
+                    "host.name": {"value": "web-2"},
+                },
+                "web-2",
+            ),
+            ({**sdk, "server.address": {"value": 5}}, ""),
+            # OTLP: a record's server.address is a remote peer
+            ({"server.address": {"value": "db.internal"}}, ""),
+        ]
+        for attributes, host in cases:
+            with self.subTest(attributes=attributes):
+                item = LogItemSchema(
+                    timestamp=1, level="info", body="b", attributes=attributes
+                )
+                self.assertEqual(item.host, host)
+                self.assertEqual(
+                    item.model_dump()["server.address"],
+                    attributes["server.address"]["value"],
+                )
+
     def test_float_timestamp_still_works(self):
         from apps.event_ingest.schema import LogItemSchema
 
